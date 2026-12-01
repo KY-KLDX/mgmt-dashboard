@@ -1,0 +1,82 @@
+# AGENTS.md: handover for coding agents (Codex, Claude, others)
+
+Read this before changing anything. It records decisions made with the product owner that are **not obvious from the code**. Read `README.md` too: it describes the pages and the data model in more detail.
+
+## What this is
+A clickable **prototype** of the KLDX management dashboard (CEO / senior management, Finance, Operations).
+- It runs on **fixed synthetic data**, reported as at **23 Oct 2026, 08:30 MYT**. The financial year runs January to December.
+- It has no backend, login or API.
+- **Stack:** React 18 · TypeScript (strict, `noUnusedLocals`) · Vite 5 · Tailwind 3 with CSS-variable colour tokens (`src/index.css`, light and dark) · Recharts 2 · lucide-react.
+- **State:** a React context and reducer in `src/state/AppState.tsx`. Page filters live in the URL hash.
+
+## Commands (Node 20+)
+| Command | What it does |
+| --- | --- |
+| `npm ci` | Install |
+| `npm run dev` | Dev server on http://localhost:5173 |
+| `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
+| `npm run verify:data` | 63 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 38 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
+
+**Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
+
+## Hard rules
+1. **Privacy.** The data holds **no investor names**, only ID and initials (`INV-1017 · SFO`). The full investor table shows **IDs only**. Never add names, emails or phone numbers, not even synthetic ones.
+2. **Every figure comes from a pure selector** in `src/lib/selectors/*`, so totals reconcile across pages. When you add or change a figure, add a check to `scripts/verify-data.ts`.
+3. **Synthetic data stays labelled.** Keep the "Synthetic data" badge, and never present a figure as real KLDX performance.
+4. **Charts:** no dual-axis charts.
+   - Use the colour tokens (`--series-*`, `--fee-*`, `--accent`, `--crit`, `--warn`, `--good`) rather than raw hex.
+   - Any new categorical palette must pass a colour-blind validator in both light and dark. The fee palette is indigo, teal, soft violet, sand, blue, and it passed.
+   - Status colours (red, amber, green) mean status only; never use them as series colours.
+5. **UI consistency across Executive Overview, Investor Operations and Finance:**
+   - Reuse `Panel` (serif title with a plain icon), `HeroKpi` (KPI cards; tinted icon tiles **only** here), `StatusBadge`, and the table header style (sunken row, 11.5px semibold).
+   - Comparison labels read "vs Sep 2026".
+6. **Executive Overview is a summary.** Its subscription progress doesn't open drawers: hovering shows detail, and clicking goes to Investor Operations. No operational tables belong on it.
+7. **Investor Operations** holds the operational detail: subscription progress, and the allocation and minting tracker. **Finance** is the money view.
+
+## Finance page: agreed model and wording
+- **Tranche position** has one row per tranche, with these columns:
+  - **Funding:** in plain words. "Not open yet · opens 3 Nov", "RM 1.84m subscribed of RM 4.0m (46%)" or "RM 3.80m raised of RM 4.0m (95%)". Never "requested".
+  - **KLDX fees:** our revenue. Fees earned, plus anything an issuer still owes KLDX ("Owed RM 80,000 · application + DD · 20 days overdue").
+  - **Issuer payment due:** profit or principal the issuer owes **investors**. KLDX receives it and passes it on, so it isn't our revenue.
+  - **Due to pay out:** release of funds to the issuer, or investor payouts.
+  - **Next action:** one plain sentence. Priority is overdue first, then shortfall, then due within 10 days. Within the same urgency, the larger amount comes first.
+- **Colours:** red = overdue · amber = due within 10 days · grey = later · green = settled only (green never means "not urgent").
+- **Expanded row:** shows the **payment schedule** only, sorted by due date. Items carry direction labels: `Issuer → KLDX`, `KLDX → investors`, `KLDX → issuer`, `Fee · …`.
+- **Recording a payment:** **one whole line at a time** (✎ or double-click, then ✓). A **bank / payment ref is required**. A line shows "Updated … by …", and Undo is available.
+- **Recorded payments are kept in the browser only for now,** and reset on reload. This must stay clearly labelled until real persistence exists.
+- **Code locations:**
+  - `src/pages/Finance.tsx`: the page;
+  - `src/pages/FinanceTables.tsx`: the table, schedule and editing;
+  - `src/pages/FinanceEdit.tsx`: turning edits into logged changes;
+  - `src/lib/selectors/fees.ts`: the fee model and payment schedule.
+
+## Fee model assumptions (to confirm with Finance; see README)
+These follow the KLDX Fees & Charges schedule, using standard fees.
+- **Profit timing:** profit is paid **half-yearly** from the issue date, with principal and the final period's profit at maturity.
+- **Application (RM 50k) and legal DD (RM 30k):** charged per project, invoiced 2 months before a tranche opens.
+- **Listing:** initial and annual listing RM 25k each.
+- **Custody:** 0.1% a year of tokens in circulation, invoiced quarterly in arrears.
+- **Profit distribution:** 0.5% of profit.
+- **Investor service fee:** 1% of profit, never of principal.
+- **Delisting:** 1% at every delisting, including maturity.
+- **Deducted at source:** the distribution and service fees. Other fees are invoiced on 30-day terms.
+- **Not modelled:** small transaction fees (refund, transfer, trading). The subscription fee is waived.
+- **P&L revenue budget:** scaled to the all-fee level, about 2× the original budget (`src/data/pnl.ts`).
+
+## Open items / likely next steps
+- **Persist recorded payments and share them** with named editors, plus an audit log. This needs a store or backend, and access control.
+- **Decide whether recording a release** should move a tranche from Closed to Issued.
+- **Confirm the profit timing** (half-yearly vs at maturity) and the invoicing rules above.
+- **Tranche table at 1280px:** it scrolls sideways inside its card. The page itself doesn't.
+- **P&L upload:** a mock only; it reads no file.
+- **Finance's own Excel column headers** haven't been shared yet. Rename columns to match them when they arrive.
+
+## Publishing
+The shared claude.ai dashboard link is updated by Claude, from `dist-single/kldx-management.html`. Other agents can't publish there. Show changes with `npm run dev`, or by sharing the built single HTML file.
+
+## Working style
+- Work on a **new branch** and open a **pull request against `main`**. Keep pull requests small.
+- **Don't edit the same branch another agent is using.** The `claude/*` branches belong to Claude sessions.
+- Commit messages say what changed and why. Never commit secrets.
