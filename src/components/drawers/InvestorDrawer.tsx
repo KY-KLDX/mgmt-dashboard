@@ -28,13 +28,13 @@ export function InvestorDrawer({ id, onClose }: { id: string; onClose: () => voi
       headerExtra={<>
         <StatusBadge status={inv.accountStatus} />
         <StatusBadge status={`${risk.level} risk${risk.review === 'Pending review' ? ' · review' : ''}`} tone={risk.level === 'High' ? 'crit' : risk.level === 'Medium' ? 'accent' : 'mute'} />
-        <StatusBadge status={`CTOS ${inv.ctos.toLowerCase()}`} />
         <StatusBadge status={`KYC ${inv.kyc.toLowerCase()}`} />
+        <StatusBadge status={`AML ${inv.aml.toLowerCase()}`} />
       </>}>
       {pendingChange && <NeedsLine label="Review" text={`${pendingChange.summary} on ${date(pendingChange.date)}. Verify before the next withdrawal.`} tone="warn" />}
       {inv.issues.length > 0 && <NeedsLine label="Issue" text={inv.issues[0]} tone={m.failedTopUps ? 'crit' : 'warn'} />}
 
-      <DrawerSection title="Key facts" aside={<InfoTip text="Identity numbers, addresses, bank details, identity documents and CTOS report content are deliberately not shown." label="What is not shown" />}>
+      <DrawerSection title="Key facts" aside={<InfoTip text="Identity numbers, addresses, bank details, identity documents and KYC documents are deliberately not shown." label="What is not shown" />}>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
           <Field label="Current subscriptions"><span className="num font-display text-[20px] font-semibold">{rm(m.current)}</span></Field>
           <Field label="Total deposited"><span className="num font-display text-[20px] font-semibold">{rm(m.deposits)}</span></Field>

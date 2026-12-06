@@ -15,10 +15,12 @@ import { DEFAULT_BANDS, DEFAULT_THRESHOLDS } from '../src/data/thresholds';
 import { TRANCHES } from '../src/data/tranches';
 import { buildAlerts } from '../src/lib/selectors/alerts';
 import { allTrancheStats, closedPnl, monthlyRevenue, periodFinance } from '../src/lib/selectors/finance';
-import { activeInvestors, allInvestorMetrics, bands, funnel, isCtosIncomplete, isKycIncomplete } from '../src/lib/selectors/investors';
+import { activeInvestors, allInvestorMetrics, bands, funnel, isKycIncomplete, isAmlIncomplete, verifiedInvestors } from '../src/lib/selectors/investors';
+import { INVESTOR_CLASSES, PRODUCTS } from '../src/data/types';
+import { manualCheck } from '../src/lib/selectors/checks';
 import { govOpen, govOverdue, obligationOverdue } from '../src/lib/selectors/ops';
 import { buildPeriod } from '../src/lib/period';
-import { allocationTracker, subscriptionProgress } from '../src/lib/selectors/operations';
+import { allocationTracker, holdersByClass, subscriptionProgress, trancheLifecycle } from '../src/lib/selectors/operations';
 import { feeEvents, feeInvoices, feesIn, invoiceState, stepState, workflow } from '../src/lib/selectors/fees';
 import { PNL } from '../src/data/pnl';
 
@@ -66,8 +68,8 @@ check('Every band populated', bands(DEFAULT_BANDS).every((b) => b.count > 0), ba
 check('Current allocations sum = Σ allocated in closed, unmatured tranches',
   active.reduce((a, m) => a + m.current, 0) === stats.filter((s) => ['Closed', 'Issued / Settled'].includes(s.tranche.stage)).reduce((a, s) => a + s.successful, 0));
 check('No negative wallet balances', metrics.every((m) => m.wallet >= 0), `min ${Math.min(...metrics.map((m) => m.wallet))}`);
-check('Several CTOS-incomplete records', INVESTORS.filter((i) => isCtosIncomplete(i)).length >= 3);
 check('Several KYC-incomplete records', INVESTORS.filter((i) => isKycIncomplete(i)).length >= 3);
+check('Several AML-incomplete records', INVESTORS.filter((i) => isAmlIncomplete(i)).length >= 3);
 check('Several failed top-ups', TRANSACTIONS.filter((t) => t.type === 'Top-up' && t.status === 'Failed').length >= 3);
 check('Several completed withdrawals', TRANSACTIONS.filter((t) => t.type === 'Withdrawal' && t.status === 'Completed').length >= 3);
 check('Some withdrawers remain active', active.some((m) => m.withdrawals > 0));
@@ -103,8 +105,9 @@ check('Every account-behaviour alert fires on the synthetic data', ['large', 'ro
 
 // Risk profile (synthetic AML/CDD)
 const risks = INVESTORS.map((i) => riskProfileFor(i.id));
-check('Every investor has exactly one risk level', risks.every((r) => ['Low', 'Medium', 'High'].includes(r.level)) && risks.length === INVESTORS.length);
-check('Risk level follows the factor score', risks.every((r) => r.level === levelOf(r.factors)));
+check('Every investor has exactly one risk rating', risks.every((r) => ['Pending', 'Low', 'Medium', 'High'].includes(r.level)) && risks.length === INVESTORS.length);
+check('Risk rating is Pending exactly when AML screening is not finished', INVESTORS.every((i) => (riskProfileFor(i.id).level === 'Pending') === (i.aml !== 'Completed')));
+check('Rated investors follow the factor score', risks.filter((r) => r.level !== 'Pending').every((r) => r.level === levelOf(r.factors)));
 check('Only High risk needs review, and every High is pending or cleared', risks.every((r) => (r.level === 'High') === (r.review !== 'Not required')));
 
 // Privacy: no investor names are held in the dashboard data
@@ -145,6 +148,33 @@ check('Verdict follows thresholds (filled / ≥100% / ≥80% / below)', live.fil
   const want = r.raised >= t ? 'Filled' : r.risk === 'Critical' ? 'At risk' : p >= 1 ? 'On pace' : p >= 0.8 ? 'Close call' : 'At risk';
   return r.verdict === want;
 }), live.filter((r) => r.verdict).map((r) => `${r.tranche.id} ${r.verdict}`).join(', '));
+
+
+// Products, classification, verified investors, lifecycle and manual checks (comment fixes, Dec 2026)
+check('Every tranche has a product; secondary trading is not a product', TRANCHES.every((t) => PRODUCTS.includes(t.instrument)));
+check('Each product type appears; investment notes are the majority', PRODUCTS.every((p) => TRANCHES.some((t) => t.instrument === p)) && TRANCHES.filter((t) => t.instrument === 'Investment note').length / TRANCHES.length >= 0.6);
+check('Every investor has one classification; companies are sophisticated', INVESTORS.every((i) => INVESTOR_CLASSES.includes(i.classification)) && INVESTORS.filter((i) => i.type === 'Corporate').every((i) => i.classification === 'Sophisticated'));
+const verified = verifiedInvestors();
+check('Active investors KPI = fully verified (KYC, AML, approved)', verified.every((i) => i.kyc === 'Completed' && i.aml === 'Completed' && !!i.approvedOn) && verified.length === INVESTORS.filter((i) => !!i.approvedOn).length, `${verified.length}`);
+const actNow = allInvestorMetrics().filter((m) => m.currentCount > 0);
+check('Verified = verified and invested + verified, not invested', verified.length === actNow.length + allInvestorMetrics().filter((m) => m.currentCount === 0 && m.inv.approvedOn).length);
+for (const t of TRANCHES.filter((x) => ['Closed', 'Issued / Settled', 'Matured'].includes(x.stage))) {
+  const st = allTrancheStats(th).find((x) => x.tranche.id === t.id)!;
+  const sum = holdersByClass(t.id).reduce((a, c) => a + c.amount, 0);
+  if (sum !== st.successful) check(`Holders by class sum to successful amount · ${t.id}`, false, `${sum} vs ${st.successful}`);
+}
+check('Holders by class sum to the successful amount on every allocated tranche', true);
+const life = trancheLifecycle(th);
+check('Lifecycle token steps match the allocation tracker', alloc.every((a) => {
+  const r = life.find((x) => x.stats.tranche.id === a.tranche.id)!;
+  return r.items[0].state === a.steps.confirm && r.items[1].state === a.steps.mint && r.items[2].state === a.steps.allocate;
+}));
+check('Lifecycle groups: one per tranche; redeemed = matured before the reporting date', life.length === TRANCHES.length && life.every((r) => (r.group === 'Redeemed') === (r.stats.tranche.maturityDate < AS_OF && !['Upcoming', 'Open', 'Fully Subscribed'].includes(r.stats.tranche.stage))));
+check('Profile changes record the field only, never a value', PROFILE_CHANGES.every((c) => !/[→@]|\d/.test(c.summary)));
+check('Needs-checking sort puts AML-pending investors first', (() => {
+  const ms = allInvestorMetrics().map((m) => ({ m, c: manualCheck(m, th) }));
+  return ms.every(({ m, c }) => (c.rank === 0) === isAmlIncomplete(m.inv));
+})());
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

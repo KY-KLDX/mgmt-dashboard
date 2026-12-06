@@ -12,7 +12,7 @@ import { timelineEvents, type TimelineEvent } from '../lib/selectors/ops';
 import { compareDate } from '../lib/selectors/common';
 import { issuerShort, periodFinance, trendSeries } from '../lib/selectors/finance';
 import { subscriptionProgress, type ProgressRow } from '../lib/selectors/operations';
-import { activeInvestors, allInvestorMetrics } from '../lib/selectors/investors';
+import { allInvestorMetrics, verifiedInvestors } from '../lib/selectors/investors';
 import { useApp } from '../state/AppState';
 import { feesByMonth, feesIn } from '../lib/selectors/fees';
 import { useFillHeight, useFitCount } from '../hooks/useFit';
@@ -177,15 +177,15 @@ export function OverviewPage() {
   const feeRev = feesIn(thresholds, period.start, at);
   const feeRevCmp = period.compare ? feesIn(thresholds, period.compare.start, period.compare.end) : null;
   const cmp = compareDate(period);
-  const act = activeInvestors(at);
+  const act = verifiedInvestors(at);
   const recent = TREND_MONTHS.slice(-7);
-  const investorSpark = recent.map((m) => activeInvestors(m === recent[recent.length - 1] ? AS_OF : monthEnd(m)).length);
+  const investorSpark = recent.map((m) => verifiedInvestors(m === recent[recent.length - 1] ? AS_OF : monthEnd(m)).length);
 
   // Investor snapshot: every registered investor in exactly one group.
   const all = allInvestorMetrics();
   const groups = [
-    { key: 'active', label: 'Active investors', sub: 'Hold a current subscription', n: all.filter((m) => m.currentCount > 0).length, color: 'var(--series-2)', link: { page: 'investors', params: { list: 'group:active' } } as LinkTarget },
-    { key: 'idle', label: 'Approved, not invested', sub: 'Verified, no current subscription', n: all.filter((m) => m.currentCount === 0 && m.inv.approvedOn).length, color: 'var(--series-1)', link: { page: 'investors', params: { list: 'group:idle' } } as LinkTarget },
+    { key: 'active', label: 'Verified and invested', sub: 'Hold a current subscription', n: all.filter((m) => m.currentCount > 0).length, color: 'var(--series-2)', link: { page: 'investors', params: { list: 'group:active' } } as LinkTarget },
+    { key: 'idle', label: 'Verified, not invested', sub: 'Verified, no current subscription', n: all.filter((m) => m.currentCount === 0 && m.inv.approvedOn).length, color: 'var(--series-1)', link: { page: 'investors', params: { list: 'group:idle' } } as LinkTarget },
     { key: 'pending', label: 'Not yet verified', sub: 'Onboarding or awaiting approval', n: all.filter((m) => !m.inv.approvedOn).length, color: 'var(--series-muted)', link: { page: 'investors', params: { list: 'group:pending' } } as LinkTarget },
   ];
   const total = groups.reduce((a, g) => a + g.n, 0);
@@ -218,14 +218,14 @@ export function OverviewPage() {
           spark={feesByMonth(thresholds, TREND_MONTHS.slice(-7)).map((m) => m.total as number)} onClick={() => navigate({ page: 'finance' })}
           info="All fee types earned: distribution, application & legal DD, listing & custody, payment & service, delisting." />
         <HeroKpi icon={UsersRound} tone="violet" label="Active investors" value={int(act.length)}
-          delta={deltaAbs(act.length, activeInvestors(cmp.at).length, period.compare ? cl : cmp.label, true)}
+          delta={deltaAbs(act.length, verifiedInvestors(cmp.at).length, period.compare ? cl : cmp.label, true)}
           spark={investorSpark} onClick={() => navigate({ page: 'investors' })}
-          info="Investors holding at least one current subscription." />
+          info="Fully verified investors (KYC and AML done, account approved), whether or not they hold a subscription now." />
       </div>
 
       <div className={`grid grid-cols-1 gap-5 xl:grid-cols-12 ${fill.height ? 'min-h-0 flex-1 grid-rows-[minmax(0,1fr)]' : ''}`}>
         <div className="min-h-0 min-w-0 xl:col-span-7">
-          <Panel icon={Target} title="Subscription progress" info="Will each live tranche reach its target? Expected at close is a straight-line estimate from the average daily pace so far. Full detail is in Investor Operations.">
+          <Panel icon={Target} title="Subscription progress" scope="snapshot" info="Will each live tranche reach its target? Expected at close is a straight-line estimate from the average daily pace so far. Full detail is in Investor Operations.">
             {/* Nothing is hidden: if the card is shorter than the list, it scrolls inside the card. */}
             <div ref={fitProgress.ref} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 pb-3">
               <ul className="divide-y divide-line/70" aria-label="Live tranches">
@@ -253,7 +253,7 @@ export function OverviewPage() {
         </div>
 
         <div className="min-h-0 min-w-0 xl:col-span-5">
-          <Panel icon={User} title="Investor snapshot">
+          <Panel icon={User} title="Investor snapshot" scope="snapshot">
             <div className="flex flex-1 flex-col items-center gap-6 px-6 pb-6 sm:flex-row">
               <div className="relative h-[180px] w-[180px] shrink-0 2xl:h-[220px] 2xl:w-[220px]">
                 <ResponsiveContainer width="100%" height="100%">
@@ -293,7 +293,7 @@ export function OverviewPage() {
 
       <div className={`grid grid-cols-1 gap-5 xl:grid-cols-12 ${fill.height ? 'min-h-0 flex-1 grid-rows-[minmax(0,1fr)]' : ''}`}>
         <div className="min-h-0 min-w-0 xl:col-span-5">
-          <Panel icon={CalendarDays} title="Upcoming milestones" iconTile="violet">
+          <Panel icon={CalendarDays} title="Upcoming milestones" iconTile="violet" scope="snapshot">
             <div ref={fitMilestones.ref} className="min-h-0 flex-1 overflow-hidden">
             <ol className="relative px-6 pb-4">
               {milestones.map((m, i) => (
@@ -313,7 +313,7 @@ export function OverviewPage() {
         </div>
 
         <div className="min-h-0 min-w-0 xl:col-span-7">
-          <Panel icon={ListChecks} title="Priority decisions">
+          <Panel icon={ListChecks} title="Priority decisions" scope="snapshot">
             <div ref={fitDecisions.ref} className="min-h-0 flex-1 overflow-hidden">
             <ol className="px-6 pb-4">
               {decisions.map((a, i) => (

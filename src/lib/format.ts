@@ -74,3 +74,17 @@ export function signed(n: number, f: (x: number) => string): string {
   if (n === 0) return f(0);
   return `${n > 0 ? '+' : '−'}${f(Math.abs(n))}`;
 }
+
+/** "23/10/2026" (day first), used where a date is typed or picked. */
+export function ddmmyyyy(d: string): string {
+  return `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+}
+
+/** Relative to the reporting date: "today", "in 5 days", "in 3 weeks", "in 2 months", "4 days ago". */
+export function relative(days: number): string {
+  if (days === 0) return 'today';
+  const a = Math.abs(days);
+  const [n, unit] = a < 14 ? [a, 'day'] : a < 60 ? [Math.round(a / 7), 'week'] : [Math.round(a / 30), 'month'];
+  const s = `${n} ${unit}${n === 1 ? '' : 's'}`;
+  return days > 0 ? `in ${s}` : `${s} ago`;
+}

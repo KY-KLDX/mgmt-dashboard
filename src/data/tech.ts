@@ -6,7 +6,7 @@ import type { CyberRisk, Incident, ResilienceMeasure, ServiceAvailability } from
 export const INCIDENTS: Incident[] = [
   {
     id: 'INC-2611', short: 'Wallet top-ups failing', title: 'Investor wallet top-ups failing intermittently via payment gateway', category: 'Third-party service', severity: 'Critical',
-    service: 'Wallet top-up', businessImpact: 'About 18% of top-up attempts failing since 21 Oct; risk to Arus Marine Note 2 and Lintas Fibre Note 2 subscriptions.',
+    service: 'Wallet top-up', businessImpact: 'About 18% of top-up attempts failing since 21 Oct; risk to Arus Marine Note 2 and Lintas Fibre Bond 2 subscriptions.',
     investorImpact: 'Investors see "payment could not be completed" and may retry several times.', detectedAt: '2026-10-21T10:42:00+08:00',
     status: 'Investigating', owner: 'Chief Technology Officer', targetResolution: '2026-10-24', regulatoryAssessment: 'Assessment pending',
     decisionRequired: 'Approve temporary switch to secondary payment channel (higher fees) until gateway issue resolved.',
@@ -65,7 +65,7 @@ export const INCIDENTS: Incident[] = [
   },
   {
     id: 'INC-2605', short: 'Portal slow at launch', title: 'Investor portal slow during tranche opening', category: 'Availability', severity: 'Medium',
-    service: 'Investor portal', businessImpact: 'Page load above 6 seconds for 40 minutes at Lintas Fibre Note 2 launch.',
+    service: 'Investor portal', businessImpact: 'Page load above 6 seconds for 40 minutes at Lintas Fibre Bond 2 launch.',
     investorImpact: 'Some investors delayed subscribing; no failed subscriptions.', detectedAt: '2026-10-19T10:02:00+08:00',
     status: 'Resolved', owner: 'Chief Technology Officer', targetResolution: '2026-10-22', regulatoryAssessment: 'Not required',
     decisionRequired: null, containment: 'Resolved — capacity increased.', progress: 100,

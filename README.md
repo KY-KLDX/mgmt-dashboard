@@ -19,8 +19,8 @@ Other scripts:
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run build` | Production build to `dist/` |
 | `npm run build:single` | Single self-contained HTML file in `dist-single/` (for sharing) |
-| `npm run verify:data` | 63 reconciliation checks on the synthetic dataset |
-| `npm run smoke` | 38 browser checks (including a phone-width check): header search, period control, Overview → Investor Operations hand-off, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
+| `npm run verify:data` | 74 reconciliation checks on the synthetic dataset |
+| `npm run smoke` | 44 browser checks (including a phone-width check): header search, period control, Overview → Investor Operations hand-off, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
 
 No backend, database, login, API key or external service is required. Fonts load from Google Fonts. If they are unavailable, the app falls back to system fonts.
 
@@ -40,7 +40,14 @@ Each page shows at most four KPI cards. Supporting detail sits behind the (i) ic
    - **Tranche position**: one row per tranche with Funding (in plain words: not open yet / subscribed so far / raised), **KLDX fees** (our revenue: earned, and anything still owed with its due date), **Issuer payment due** (profit or principal the issuer owes investors, which KLDX passes through), **Due to pay out** (release to the issuer or investor payouts) and a plain **Next action**. Colours: red overdue, amber due within 10 days, grey later, green settled.
    - Expanding a tranche shows its **payment schedule**, sorted by due date, with direction labels (Issuer → KLDX, KLDX → investors, KLDX → issuer, Fee). Click ✎ or double-click a line to record the amount, date and bank ref; a bank ref is required. **Prototype: records are kept in the browser only and reset on reload.**
    - **Company P&L**: upload box (not connected), month detail with reported revenue against the all-fee calculation, and a 12-month trend.
-3. **Investor Operations**: four headline cards (Total subscriptions and Active investors, styled as on the Overview, Onboarding incomplete, Failed top-ups); a row with **Risk profile** (synthetic AML/CDD rating, Low / Medium / High, with high-risk investors awaiting review), the onboarding funnel and value bands; a **recent activity** feed; **Account alerts** (failed top-ups, large deposit vs profile, deposit then quick withdrawal, recent bank-account change, onboarding stalls, KYC aging, accounts under review); **Subscription progress** (operational detail: target, raised, gross requests, subscribers, daily pace, days to close); **Allocation & minting** (after close: 1 Confirm → 2 Mint → 3 Allocate → 4 Release funds to the issuer); and the full **investor table** (IDs only, with a Risk column). Clicking a risk level, band, funnel stage, alert or headline card filters the table.
+3. **Investor Operations**:
+   - Headline cards: Total subscriptions and **Active investors** (fully verified: KYC and AML done, account approved), as on the Overview; Onboarding incomplete; Failed deposits.
+   - **Risk rating** (watchlist-based, not risk tolerance): Pending (AML screening not finished), Low, Medium, High, with high-risk investors awaiting review. Onboarding funnel (KYC then AML) and value bands.
+   - Recent activity (deposits are one type; profile changes name the field only, never the value) and **Account alerts**, each with a CSV download.
+   - **Subscription progress**: one table with Product, opens/closes relative to today, target, raised, subscribers, progress and **After close** (cap allocation → mint → allocate → notify investors → profit payments → redeemed). Filters: Current, Upcoming, Active (closed, not yet fully paid out).
+   - **All investors** (IDs only): sorted by what needs a manual check first, with a Notes column, filters by tranche and subscription status, and a CSV download.
+   - Panel titles carry a small tag: a calendar and the date range when the period selector changes them, or a clock and "as at" when they show the latest position. Investor information is always the latest snapshot.
+   - Period dates are typed and shown day first (dd/mm/yyyy), whatever the browser's locale.
 4. **Issuers**: 30/60/90-day timeline and obligations table.
 5. **Technology**: incidents, top five risks with a linked risk matrix, resilience measures.
 6. **Governance**: My Actions, CEO & SMT, Board, Policies & applications, All.
@@ -72,7 +79,8 @@ Key rules:
 - Distribution fee = successful (allocated) subscription × tranche fee rate. Pending, rejected and cancelled requests never count. **Revenue** on the Overview and Finance counts every fee type, not only the distribution fee.
 - Open questions: whether recording a release should move a tranche from Closed to Issued, and saving/sharing recorded payments (next step; it needs the dashboard shared with named people rather than anyone with the link).
 - A current active investor holds at least one allocated subscription in a tranche that has closed and not matured.
-- KYC Incomplete counts records that have passed CTOS, so a record is never counted under both CTOS and KYC.
+- Verification runs KYC, then AML screening. AML Incomplete counts records that have passed KYC, so a record is never counted under both.
+- Products: investment notes (most tranches), bonds / sukuk, equity and funds. Secondary trading is trading of these, not a product. The synthetic non-note tranches reuse the note cash-flow model (profit and maturity), which is a simplification.
 
 ## Access
 
@@ -90,6 +98,6 @@ None of these integrations exist. A production build would need:
 
 1. **A server-side API** that replaces `src/data/*`. The selector inputs (tranches, subscriptions, transactions, P&L lines, obligations, incidents, risks, governance items) are the natural API contracts.
 2. **Server-side access control** for who may open the dashboard, plus audit logging of access to investor records.
-3. **Source mappings to agree with KLDX:** subscription ledger, wallet/payment ledger, CTOS and eKYC status feeds, general ledger for month-end P&L, the obligations register, ITSM/incident tooling, the risk register and the governance tracker.
+3. **Source mappings to agree with KLDX:** subscription ledger, wallet/payment ledger, eKYC and AML screening feeds, general ledger for month-end P&L, the obligations register, ITSM/incident tooling, the risk register and the governance tracker.
 4. **Formally agreed thresholds, revenue-recognition policy and metric owners**, replacing the demo values and the *To be confirmed* placeholders.
 5. **Audited write paths** for governance updates (currently held in browser memory), and server-generated, logged exports.

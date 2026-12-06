@@ -17,8 +17,8 @@ type Category =
   | { kind: 'funded' } // deposited, no current subscription (matured-only or pending-only)
   | { kind: 'approved' } // approved, never deposited
   | { kind: 'pendingApproval' }
+  | { kind: 'amlIncomplete' }
   | { kind: 'kycIncomplete' }
-  | { kind: 'ctosIncomplete' }
   | { kind: 'registered' };
 
 interface Seed {
@@ -86,16 +86,16 @@ const SEEDS: Seed[] = [
   // Pending account approval
   { initials: 'NSL', type: 'Individual', cat: { kind: 'pendingApproval' }, reg: '2026-10-06' },
   { initials: 'FR', type: 'Individual', cat: { kind: 'pendingApproval' }, reg: '2026-10-11' },
+  // AML incomplete
+  { initials: 'CLY', type: 'Individual', cat: { kind: 'amlIncomplete' }, reg: '2026-08-30' },
+  { initials: 'SND', type: 'Individual', cat: { kind: 'amlIncomplete' }, reg: '2026-09-24' },
+  { initials: 'MR', type: 'Individual', cat: { kind: 'amlIncomplete' }, reg: '2026-10-08' },
+  { initials: 'TMH', type: 'Corporate', cat: { kind: 'amlIncomplete' }, reg: '2026-10-15' },
   // KYC incomplete
-  { initials: 'CLY', type: 'Individual', cat: { kind: 'kycIncomplete' }, reg: '2026-08-30' },
-  { initials: 'SND', type: 'Individual', cat: { kind: 'kycIncomplete' }, reg: '2026-09-24' },
-  { initials: 'MR', type: 'Individual', cat: { kind: 'kycIncomplete' }, reg: '2026-10-08' },
-  { initials: 'TMH', type: 'Corporate', cat: { kind: 'kycIncomplete' }, reg: '2026-10-15' },
-  // CTOS incomplete
-  { initials: 'KJJ', type: 'Individual', cat: { kind: 'ctosIncomplete' }, reg: '2026-09-02' },
-  { initials: 'AJ', type: 'Individual', cat: { kind: 'ctosIncomplete' }, reg: '2026-09-27' },
-  { initials: 'LWX', type: 'Individual', cat: { kind: 'ctosIncomplete' }, reg: '2026-10-13' },
-  { initials: 'RH', type: 'Individual', cat: { kind: 'ctosIncomplete' }, reg: '2026-10-19' },
+  { initials: 'KJJ', type: 'Individual', cat: { kind: 'kycIncomplete' }, reg: '2026-09-02' },
+  { initials: 'AJ', type: 'Individual', cat: { kind: 'kycIncomplete' }, reg: '2026-09-27' },
+  { initials: 'LWX', type: 'Individual', cat: { kind: 'kycIncomplete' }, reg: '2026-10-13' },
+  { initials: 'RH', type: 'Individual', cat: { kind: 'kycIncomplete' }, reg: '2026-10-19' },
   // Registered only
   { initials: 'PHM', type: 'Individual', cat: { kind: 'registered' }, reg: '2026-10-17' },
   { initials: 'DI', type: 'Individual', cat: { kind: 'registered' }, reg: '2026-10-21' },
@@ -123,25 +123,27 @@ const drafts: Draft[] = SEEDS.map((s, i) => {
   const id = `INV-${1001 + i * 3 + (i % 2)}`;
   const k = s.cat.kind;
   const started = k === 'registered' ? null : addDays(s.reg, rng.int(0, 2));
-  const ctosDone = ['registered', 'ctosIncomplete'].includes(k) ? null : addDays(started!, rng.int(1, 5));
-  const kycDone = ctosDone && k !== 'kycIncomplete' ? addDays(ctosDone, rng.int(1, 8)) : null;
-  const approved = kycDone && k !== 'pendingApproval' ? addDays(kycDone, rng.int(1, 4)) : null;
+  const kycDone = ['registered', 'kycIncomplete'].includes(k) ? null : addDays(started!, rng.int(1, 5));
+  const amlDone = kycDone && k !== 'amlIncomplete' ? addDays(kycDone, rng.int(1, 8)) : null;
+  const approved = amlDone && k !== 'pendingApproval' ? addDays(amlDone, rng.int(1, 4)) : null;
   const firstDeposit = approved && (k === 'active' || k === 'funded') ? addDays(approved, rng.int(0, 9)) : null;
 
-  const ctos: StepStatus = ctosDone ? 'Completed' : started ? 'Incomplete' : 'Not started';
-  const kyc: StepStatus = kycDone ? 'Completed' : ctosDone ? 'Incomplete' : 'Not started';
+  const kyc: StepStatus = kycDone ? 'Completed' : started ? 'Incomplete' : 'Not started';
+  const aml: StepStatus = amlDone ? 'Completed' : kycDone ? 'Incomplete' : 'Not started';
 
   const inv: Investor = {
     id,
     initials: s.initials,
     type: s.type,
+    // Synthetic classification: large holders and companies are sophisticated; a few individuals are angels.
+    classification: s.type === 'Corporate' || (s.cat.kind === 'active' && s.cat.tier === 'whale') ? 'Sophisticated' : i % 5 === 2 ? 'Angel' : 'Retail',
     registeredOn: s.reg,
     onboardingStartedOn: started,
-    ctosCompletedOn: ctosDone,
     kycCompletedOn: kycDone,
+    amlCompletedOn: amlDone,
     approvedOn: approved,
-    ctos,
     kyc,
+    aml,
     accountStatus: 'Registered',
     issues: [],
     lastActivity: s.reg,
@@ -355,7 +357,7 @@ for (const d of drafts) {
     ? 'Active'
     : inv.approvedOn
       ? 'Approved'
-      : inv.kycCompletedOn
+      : inv.amlCompletedOn
         ? 'Pending approval'
         : inv.onboardingStartedOn
           ? 'Onboarding'
@@ -364,15 +366,15 @@ for (const d of drafts) {
 
   const issues = [...(ISSUE_NOTES[inv.id] ?? [])];
   const age = daysBetween(inv.registeredOn, AS_OF);
-  if (inv.ctos === 'Incomplete') issues.push(`CTOS consent or check not completed (${age} days since registration).`);
-  if (inv.kyc === 'Incomplete') issues.push(`KYC verification incomplete (${age} days since registration).`);
+  if (inv.kyc === 'Incomplete') issues.push(`KYC check not completed (${age} days since registration).`);
+  if (inv.aml === 'Incomplete') issues.push(`AML verification incomplete (${age} days since registration).`);
   inv.issues = issues;
 
   const dates = [
     inv.registeredOn,
     inv.onboardingStartedOn,
-    inv.ctosCompletedOn,
     inv.kycCompletedOn,
+    inv.amlCompletedOn,
     inv.approvedOn,
     ...subs.filter((s) => s.investorId === inv.id).map((s) => s.requestedOn),
     ...txns.filter((t) => t.investorId === inv.id && t.date <= AS_OF).map((t) => t.date),

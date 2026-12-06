@@ -15,8 +15,8 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm ci` | Install |
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
-| `npm run verify:data` | 63 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 38 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run verify:data` | 74 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 44 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
@@ -33,7 +33,10 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
    - Reuse `Panel` (serif title with a plain icon), `HeroKpi` (KPI cards; tinted icon tiles **only** here), `StatusBadge`, and the table header style (sunken row, 11.5px semibold).
    - Comparison labels read "vs Sep 2026".
 6. **Executive Overview is a summary.** Its subscription progress doesn't open drawers: hovering shows detail, and clicking goes to Investor Operations. No operational tables belong on it.
-7. **Investor Operations** holds the operational detail: subscription progress, and the allocation and minting tracker. **Finance** is the money view.
+7. **Investor Operations** holds the operational detail: one subscription progress table that also tracks the steps after close (cap allocation → mint → allocate → notify → profit payments → redeemed). **Finance** is the money view.
+8. **Period selector vs snapshot.** Investor information (table, funnel, verification, risk) is always the latest snapshot. Give every `Panel` a `scope`: `"period"` if the selector changes it, `"snapshot"` if not.
+9. **Verification is KYC then AML** (no CTOS). "Active investors" = fully verified. Risk *rating* is watchlist-based and has a Pending state until AML finishes.
+10. **Profile changes** record the field that changed, never the old or new value.
 
 ## Finance page: agreed model and wording
 - **Tranche position** has one row per tranche, with these columns:

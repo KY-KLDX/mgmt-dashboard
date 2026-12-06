@@ -73,15 +73,15 @@ export const DICTIONARY: MetricDef[] = [
     source: 'Wallet ledger (placeholder)', refresh: 'Real time (production); fixed in prototype', owner: TBC,
   },
   {
-    term: 'CTOS Incomplete', definition: 'An investor onboarding record where the required CTOS stage has not been successfully completed.',
-    calculation: 'Investors who started onboarding and have not completed CTOS.', category: 'Investor onboarding',
-    source: `CTOS integration (placeholder, ${TBC.toLowerCase()})`, refresh: 'Daily', owner: TBC,
+    term: 'KYC Incomplete', definition: 'An investor onboarding record where the required KYC stage has not been successfully completed.',
+    calculation: 'Investors who started onboarding and have not completed KYC.', category: 'Investor onboarding',
+    source: `eKYC provider (placeholder, ${TBC.toLowerCase()})`, refresh: 'Daily', owner: TBC,
   },
   {
-    term: 'KYC Incomplete', definition: 'An investor onboarding record where the required KYC stage has not been successfully completed.',
-    calculation: 'Investors who completed CTOS but have not completed KYC.', category: 'Investor onboarding',
-    source: `eKYC provider (placeholder, ${TBC.toLowerCase()})`, refresh: 'Daily', owner: TBC,
-    caveat: 'Records still at the CTOS stage are counted under CTOS Incomplete only, to avoid double counting.',
+    term: 'AML Incomplete', definition: 'An investor onboarding record where the required AML stage has not been successfully completed.',
+    calculation: 'Investors who completed KYC but have not completed AML.', category: 'Investor onboarding',
+    source: `AML screening provider (placeholder, ${TBC.toLowerCase()})`, refresh: 'Daily', owner: TBC,
+    caveat: 'Records still at the KYC stage are counted under KYC Incomplete only, to avoid double counting.',
   },
   {
     term: 'Top-up', definition: 'Money added to the wallet by the investor through an automated channel (FPX or DuitNow).',

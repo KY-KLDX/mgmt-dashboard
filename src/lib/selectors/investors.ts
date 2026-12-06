@@ -75,9 +75,11 @@ export function investorMetrics(inv: Investor, at = AS_OF): InvestorMetrics {
 export const allInvestorMetrics = (at = AS_OF) => INVESTORS.map((i) => investorMetrics(i, at));
 export const activeInvestors = (at = AS_OF) => allInvestorMetrics(at).filter((m) => m.currentCount > 0);
 
-export const isCtosIncomplete = (i: Investor, at = AS_OF) => !!i.onboardingStartedOn && i.onboardingStartedOn <= at && !(i.ctosCompletedOn && i.ctosCompletedOn <= at);
-export const isKycIncomplete = (i: Investor, at = AS_OF) => !!i.ctosCompletedOn && i.ctosCompletedOn <= at && !(i.kycCompletedOn && i.kycCompletedOn <= at);
+export const isKycIncomplete = (i: Investor, at = AS_OF) => !!i.onboardingStartedOn && i.onboardingStartedOn <= at && !(i.kycCompletedOn && i.kycCompletedOn <= at);
+export const isAmlIncomplete = (i: Investor, at = AS_OF) => !!i.kycCompletedOn && i.kycCompletedOn <= at && !(i.amlCompletedOn && i.amlCompletedOn <= at);
 export const isOnboarded = (i: Investor, at = AS_OF) => !!i.approvedOn && i.approvedOn <= at;
+/** Active investors (headline KPI): fully verified, i.e. KYC and AML done and the account approved by `at`. */
+export const verifiedInvestors = (at = AS_OF) => INVESTORS.filter((i) => isOnboarded(i, at) && !!i.kycCompletedOn && !!i.amlCompletedOn);
 export const onboardingAge = (i: Investor) => daysBetween(i.registeredOn, AS_OF);
 
 // ---- Funnel -----------------------------------------------------------------------------
@@ -85,8 +87,8 @@ export const onboardingAge = (i: Investor) => daysBetween(i.registeredOn, AS_OF)
 export const FUNNEL_STAGES = [
   'Registered',
   'Onboarding Started',
-  'CTOS Completed',
   'KYC Completed',
+  'AML Completed',
   'Account Approved',
   'Funds Deposited',
   'Current Subscription',
@@ -105,8 +107,8 @@ function firstCurrentOn(i: Investor): string | null {
 const stageDates = (i: Investor): (string | null)[] => [
   i.registeredOn,
   i.onboardingStartedOn,
-  i.ctosCompletedOn,
   i.kycCompletedOn,
+  i.amlCompletedOn,
   i.approvedOn,
   firstDepositOn(i),
   firstCurrentOn(i),

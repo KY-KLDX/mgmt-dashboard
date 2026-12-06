@@ -8,12 +8,13 @@ import { pct } from '../lib/format';
 import { investorLabel } from '../lib/identity';
 
 const LEVELS: { level: RiskLevel3; color: string; key: string }[] = [
+  { level: 'Pending', color: 'rgb(var(--ink-3) / 0.35)', key: 'risk:pending' },
   { level: 'Low', color: 'rgb(var(--accent) / 0.22)', key: 'risk:low' },
   { level: 'Medium', color: 'rgb(var(--accent) / 0.55)', key: 'risk:medium' },
   { level: 'High', color: 'rgb(var(--accent))', key: 'risk:high' },
 ];
 
-/** Synthetic AML/CDD risk distribution; High-risk investors awaiting review are listed for follow-up. */
+/** Synthetic AML/CDD risk rating distribution; High-risk investors awaiting review are listed for follow-up. */
 export function RiskProfileCard({ onFilter, onOpen }: { onFilter: (key: string) => void; onOpen: (id: string) => void }) {
   const [hover, setHover] = useState<RiskLevel3 | null>(null);
   const profiles = INVESTORS.map((i) => ({ inv: i, r: riskProfileFor(i.id) }));
@@ -22,8 +23,8 @@ export function RiskProfileCard({ onFilter, onOpen }: { onFilter: (key: string) 
   const pending = profiles.filter((p) => p.r.review === 'Pending review');
 
   return (
-    <Panel icon={ShieldAlert} title="Risk profile"
-      info="Synthetic AML/CDD rating from PEP connection, high-risk jurisdiction, unclear source of funds and complex ownership. High-risk investors need an enhanced review. Illustrative only: not KLDX's risk methodology.">
+    <Panel icon={ShieldAlert} title="Risk rating" scope="snapshot"
+      info="Risk rating from watchlist screening (not the investor's risk tolerance). Pending = AML screening not finished, so no rating yet. Synthetic rating from PEP connection, high-risk jurisdiction, unclear source of funds and complex ownership. High-risk investors need an enhanced review. Illustrative only: not KLDX's risk methodology.">
       <div className="flex flex-1 flex-col gap-4 px-6 pb-5">
         <div className="flex items-center gap-5">
           <button onClick={() => onFilter('risk:review')} aria-label={`${pending.length} investors need manual review. Show them in the table.`}
@@ -50,7 +51,7 @@ export function RiskProfileCard({ onFilter, onOpen }: { onFilter: (key: string) 
                 <button onClick={() => onFilter(d.key)} onMouseEnter={() => setHover(d.level)} onMouseLeave={() => setHover(null)}
                   className={`-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 py-2 text-left ${hover === d.level ? 'bg-sunken' : ''}`}>
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: d.color }} aria-hidden />
-                  <span className="flex-1 text-[13px]">{d.level}</span>
+                  <span className="flex-1 text-[13px]">{d.level === 'Pending' ? 'Pending (AML)' : d.level}</span>
                   <span className="num font-display text-[18px] font-semibold">{d.n}</span>
                   <span className="num w-9 text-right text-[12px] text-ink-3">{pct(d.n / total, 0)}</span>
                 </button>

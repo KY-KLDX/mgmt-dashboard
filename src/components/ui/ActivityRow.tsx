@@ -7,14 +7,12 @@ import type { ActivityEvent, ActivityTab, ActivityTag } from '../../lib/selector
 export const ACTIVITY_TABS: { key: ActivityTab; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'subscriptions', label: 'Subscriptions' },
-  { key: 'topups', label: 'Top-ups' },
-  { key: 'manual', label: 'Manual deposits' },
+  { key: 'deposits', label: 'Deposits' },
   { key: 'profile', label: 'Profile updates' },
 ];
 
 const TAG: Record<ActivityTag, { pill: string; dot: string }> = {
-  'Top-up': { pill: 'bg-good-soft text-good', dot: 'bg-good' },
-  'Manual deposit': { pill: 'bg-info-soft text-info', dot: 'bg-info' },
+  Deposit: { pill: 'bg-info-soft text-info', dot: 'bg-info' },
   Subscription: { pill: 'bg-violet-soft text-violet', dot: 'bg-violet' },
   Withdrawal: { pill: 'bg-mute-soft text-mute', dot: 'bg-mute' },
   Payout: { pill: 'bg-mute-soft text-mute', dot: 'bg-mute' },

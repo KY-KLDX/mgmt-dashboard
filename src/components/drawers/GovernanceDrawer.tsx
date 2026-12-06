@@ -1,4 +1,5 @@
 import { Check, ExternalLink, Link2, MessageSquarePlus } from 'lucide-react';
+import { DateField } from '../ui/DateField';
 import { useEffect, useState } from 'react';
 import { daysFromAsOf } from '../../data/asOf';
 import { GOV_OUTCOMES, GOV_WORKFLOW, type GovItem, type GovStage } from '../../data/types';
@@ -98,10 +99,9 @@ export function GovernanceDrawer({ id, onClose }: { id: string; onClose: () => v
               {OWNERS.map((o) => <option key={o}>{o}</option>)}
             </select>
           </label>
-          <label htmlFor="g-date" className="flex flex-col gap-1 text-[12px] text-ink-3">Target date
-            <input id="g-date" type="date" value={g.targetDate} onChange={(e) => e.target.value && update({ targetDate: e.target.value }, `Target date changed from ${date(g.targetDate)} to ${date(e.target.value)}.`, `Target date set to ${date(e.target.value)}`)}
-              className="h-9 rounded-lg border border-line bg-surface px-2 text-[13px] text-ink" />
-          </label>
+          <span className="flex flex-col gap-1 text-[12px] text-ink-3"><span aria-hidden>Target date</span>
+            <DateField id="g-date" label="Target date" size="sm" value={g.targetDate} onChange={(v) => update({ targetDate: v }, `Target date changed from ${date(g.targetDate)} to ${date(v)}.`, `Target date set to ${date(v)}`)} />
+          </span>
         </div>
         <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (nextAction.trim() && nextAction !== g.nextAction) update({ nextAction: nextAction.trim() }, `Next action recorded: ${nextAction.trim()}`, 'Next action recorded'); }}>
           <label htmlFor="g-next" className="sr-only">Next required action</label>

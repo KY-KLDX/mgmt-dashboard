@@ -3,23 +3,26 @@ import { riskProfileFor } from '../../data/riskProfiles';
 import type { Bands, Thresholds } from '../../data/thresholds';
 import type { Range } from '../period';
 import { investorExceptions } from './activity';
-import { FUNNEL_STAGES, allInvestorMetrics, bands, funnel, isCtosIncomplete, isKycIncomplete } from './investors';
+import { FUNNEL_STAGES, allInvestorMetrics, bands, funnel, isKycIncomplete, isAmlIncomplete, verifiedInvestors } from './investors';
 
 /**
  * Named investor lists used by chart clicks, exceptions and links.
- * Keys: group:<active|idle|pending>, onboarding, band:<n>, funnel:<stage index>:<period|all>,
+ * Keys: group:<verified|active|idle|pending>, onboarding, band:<n>, funnel:<stage index>:<period|all>,
  * risk:<low|medium|high|review>, exception:<key|all>.
  */
 export function resolveInvestorList(key: string, ctx: { thresholds: Thresholds; bands: Bands; period: Range }): { title: string; ids: string[] } {
+  if (key === 'group:verified') {
+    return { title: 'Active investors (fully verified)', ids: verifiedInvestors().map((i) => i.id) };
+  }
   if (key.startsWith('group:')) {
     const g = key.slice(6);
     const ids = allInvestorMetrics()
       .filter((m) => (g === 'active' ? m.currentCount > 0 : g === 'idle' ? m.currentCount === 0 && !!m.inv.approvedOn : !m.inv.approvedOn))
       .map((m) => m.inv.id);
-    return { title: g === 'active' ? 'Active investors' : g === 'idle' ? 'Approved, not invested' : 'Not yet verified', ids };
+    return { title: g === 'active' ? 'Verified and invested' : g === 'idle' ? 'Verified, not invested' : 'Not yet verified', ids };
   }
   if (key === 'onboarding') {
-    return { title: 'Onboarding incomplete', ids: INVESTORS.filter((i) => isCtosIncomplete(i) || isKycIncomplete(i)).map((i) => i.id) };
+    return { title: 'Onboarding incomplete', ids: INVESTORS.filter((i) => isKycIncomplete(i) || isAmlIncomplete(i)).map((i) => i.id) };
   }
   if (key.startsWith('band:')) {
     const b = bands(ctx.bands)[Number(key.slice(5))];

@@ -3,12 +3,11 @@ import { INVESTORS, SUBSCRIPTIONS, TRANSACTIONS } from '../../data/investors';
 import { PROFILE_CHANGES } from '../../data/profileChanges';
 import { TRANCHES } from '../../data/tranches';
 import type { Thresholds } from '../../data/thresholds';
-import type { ProfileChangeType } from '../../data/types';
 import { inRange, type Range } from '../period';
-import { isCtosIncomplete, isKycIncomplete } from './investors';
+import { isKycIncomplete, isAmlIncomplete } from './investors';
 
-export type ActivityTag = 'Top-up' | 'Manual deposit' | 'Subscription' | 'Withdrawal' | 'Payout' | 'Onboarding' | 'Profile update' | 'Pending' | 'Failed';
-export type ActivityTab = 'all' | 'subscriptions' | 'topups' | 'manual' | 'profile';
+export type ActivityTag = 'Deposit' | 'Subscription' | 'Withdrawal' | 'Payout' | 'Onboarding' | 'Profile update' | 'Pending' | 'Failed';
+export type ActivityTab = 'all' | 'subscriptions' | 'deposits' | 'profile';
 
 export interface ActivityEvent {
   id: string;
@@ -33,12 +32,6 @@ function timeFor(id: string): string {
   return `${String(8 + (h % 11)).padStart(2, '0')}:${String((h >>> 5) % 60).padStart(2, '0')}`;
 }
 
-const PROFILE_TEXT: Record<ProfileChangeType, string> = {
-  'Investor type': 'Updated investor type',
-  'Contact details': 'Updated contact details',
-  'Bank account': 'Changed bank account',
-  'Address / ID re-verification': 'Updated address / ID',
-};
 
 let cache: ActivityEvent[] | null = null;
 
@@ -50,8 +43,8 @@ export function allActivity(): ActivityEvent[] {
 
   for (const i of INVESTORS) {
     add({ id: `${i.id}-reg`, investorId: i.id, tag: 'Onboarding', text: 'Registered', amount: null, date: i.registeredOn, flag: false, tab: 'all' });
-    if (i.ctosCompletedOn) add({ id: `${i.id}-ctos`, investorId: i.id, tag: 'Onboarding', text: 'CTOS check completed', amount: null, date: i.ctosCompletedOn, flag: false, tab: 'all' });
-    if (i.kycCompletedOn) add({ id: `${i.id}-kyc`, investorId: i.id, tag: 'Onboarding', text: 'KYC completed', amount: null, date: i.kycCompletedOn, flag: false, tab: 'all' });
+    if (i.kycCompletedOn) add({ id: `${i.id}-kyc`, investorId: i.id, tag: 'Onboarding', text: 'KYC check completed', amount: null, date: i.kycCompletedOn, flag: false, tab: 'all' });
+    if (i.amlCompletedOn) add({ id: `${i.id}-aml`, investorId: i.id, tag: 'Onboarding', text: 'AML completed', amount: null, date: i.amlCompletedOn, flag: false, tab: 'all' });
     if (i.approvedOn) add({ id: `${i.id}-appr`, investorId: i.id, tag: 'Onboarding', text: 'Account approved', amount: null, date: i.approvedOn, flag: false, tab: 'all' });
   }
   for (const s of SUBSCRIPTIONS) {
@@ -63,8 +56,8 @@ export function allActivity(): ActivityEvent[] {
     if (t.date > AS_OF) continue;
     if (t.type === 'Top-up') {
       const manual = t.channel === 'Manual';
-      const text = t.status === 'Failed' ? 'Top-up failed' : t.status === 'Pending' ? 'Top-up pending' : manual ? 'Manual deposit credited' : 'Top-up received';
-      add({ id: t.id, investorId: t.investorId, tag: t.status === 'Failed' ? 'Failed' : t.status === 'Pending' ? 'Pending' : manual ? 'Manual deposit' : 'Top-up', text, amount: t.amount, date: t.date, flag: t.status === 'Failed', tab: manual ? 'manual' : 'topups' });
+      const text = t.status === 'Failed' ? 'Deposit failed' : t.status === 'Pending' ? 'Deposit pending' : manual ? 'Deposit credited by back office' : 'Deposit received';
+      add({ id: t.id, investorId: t.investorId, tag: t.status === 'Failed' ? 'Failed' : t.status === 'Pending' ? 'Pending' : 'Deposit', text, amount: t.amount, date: t.date, flag: t.status === 'Failed', tab: 'deposits' });
     } else if (t.type === 'Withdrawal') {
       add({ id: t.id, investorId: t.investorId, tag: 'Withdrawal', text: 'Withdrawal completed', amount: t.amount, date: t.date, flag: false, tab: 'all' });
     } else {
@@ -72,7 +65,7 @@ export function allActivity(): ActivityEvent[] {
     }
   }
   for (const c of PROFILE_CHANGES) {
-    add({ id: c.id, investorId: c.investorId, tag: 'Profile update', text: PROFILE_TEXT[c.type], amount: null, date: c.date, time: c.time, flag: c.status === 'Pending review', tab: 'profile' });
+    add({ id: c.id, investorId: c.investorId, tag: 'Profile update', text: c.summary, amount: null, date: c.date, time: c.time, flag: c.status === 'Pending review', tab: 'profile' });
   }
   cache = ev.sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
   return cache;
@@ -85,7 +78,7 @@ export function activityIn(r: Range, tab: ActivityTab = 'all'): ActivityEvent[] 
 // ---- Priority exceptions ------------------------------------------------------------------
 
 export interface InvestorException {
-  key: 'failed' | 'large' | 'roundtrip' | 'bank' | 'stalls' | 'kyc' | 'review';
+  key: 'failed' | 'large' | 'roundtrip' | 'bank' | 'stalls' | 'aml' | 'review';
   title: string;
   rule: string;
   severity: 'Critical' | 'High' | 'Medium' | 'Review';
@@ -96,7 +89,7 @@ export interface InvestorException {
 
 const lastStep = (id: string) => {
   const i = INVESTORS.find((x) => x.id === id)!;
-  return [i.registeredOn, i.onboardingStartedOn, i.ctosCompletedOn, i.kycCompletedOn].filter((d): d is string => !!d).sort().pop()!;
+  return [i.registeredOn, i.onboardingStartedOn, i.kycCompletedOn, i.amlCompletedOn].filter((d): d is string => !!d).sort().pop()!;
 };
 
 const median = (xs: number[]) => {
@@ -129,8 +122,8 @@ export function investorExceptions(th: Thresholds): InvestorException[] {
   });
 
   const bank = PROFILE_CHANGES.filter((c) => c.type === 'Bank account' && c.status === 'Pending review');
-  const stalls = INVESTORS.filter((i) => isCtosIncomplete(i) && daysBetween(lastStep(i.id), AS_OF) >= 7);
-  const kyc = INVESTORS.filter((i) => (isKycIncomplete(i) || (i.kycCompletedOn && !i.approvedOn)) && daysBetween(lastStep(i.id), AS_OF) >= 7);
+  const stalls = INVESTORS.filter((i) => isKycIncomplete(i) && daysBetween(lastStep(i.id), AS_OF) >= 7);
+  const aml = INVESTORS.filter((i) => (isAmlIncomplete(i) || (i.amlCompletedOn && !i.approvedOn)) && daysBetween(lastStep(i.id), AS_OF) >= 7);
   const review = new Set([
     ...INVESTORS.filter((i) => i.accountStatus === 'Under review').map((i) => i.id),
     ...PROFILE_CHANGES.filter((c) => c.type !== 'Bank account' && c.status === 'Pending review').map((c) => c.investorId),
@@ -145,8 +138,8 @@ export function investorExceptions(th: Thresholds): InvestorException[] {
     { key: 'large', title: 'Large deposit vs profile', rule: 'RM 200k+ and 3x the usual top-up, last 30 days.', severity: 'High', ids: uniq(large), count: large.length },
     { key: 'roundtrip', title: 'Deposit then quick withdrawal', rule: 'Withdrawn within 7 days without investing.', severity: 'High', ids: uniq(roundtrip), count: roundtrip.length },
     { key: 'bank', title: 'Recent bank-account change', rule: 'Verify before the next withdrawal.', severity: 'High', ids: uniq(bank), count: bank.length },
-    { key: 'stalls', title: 'Onboarding stalls', rule: 'Stuck at CTOS for 7+ days.', severity: 'Medium', ids: stalls.map((i) => i.id), count: stalls.length },
-    { key: 'kyc', title: 'KYC aging', rule: 'KYC or approval pending 7+ days.', severity: 'Medium', ids: kyc.map((i) => i.id), count: kyc.length },
+    { key: 'stalls', title: 'Onboarding stalls', rule: 'Stuck at KYC for 7+ days.', severity: 'Medium', ids: stalls.map((i) => i.id), count: stalls.length },
+    { key: 'aml', title: 'AML aging', rule: 'AML or approval pending 7+ days.', severity: 'Medium', ids: aml.map((i) => i.id), count: aml.length },
     { key: 'review', title: 'Accounts under review', rule: 'Funding check or ID re-check in progress.', severity: 'Review', ids: [...review], count: review.size },
   ];
 }

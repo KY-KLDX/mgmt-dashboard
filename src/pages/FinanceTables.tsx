@@ -1,5 +1,7 @@
 // Finance tranche table: KLDX fees vs issuer pass-through vs pay-outs, due-date colours,
 // a plain 'next action', and a nested payment schedule recorded one line at a time.
+import { DateField } from '../components/ui/DateField';
+import { csv, download } from '../lib/csv';
 import { Check, ChevronDown, ChevronRight, Download, Pencil, RotateCcw, Wallet, X } from 'lucide-react';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
@@ -25,24 +27,6 @@ const STD = 'border-b border-line/60 px-2.5 py-1 align-middle text-[12.5px]';
 const toBadge = (t: Tone) => (t === 'info' ? 'info' : t);
 
 // ---------- helpers -------------------------------------------------------------------------
-
-function csv(rows: (string | number)[][]) {
-  return rows.map((r) => r.map((c) => (typeof c === 'number' ? String(c) : `"${String(c).replace(/"/g, '""')}"`)).join(',')).join('\n');
-}
-/** Hands the CSV to the viewer through the artifact viewer's downloads capability (asks the viewer to confirm). */
-async function download(name: string, text: string, toast: (t: string, tone?: 'success' | 'info') => void) {
-  type Downloads = { save: (r: { filename: string; data: string }) => Promise<{ status: string }> };
-  const claude = (window as unknown as { claude?: { use: (n: string) => Promise<Downloads | null> } }).claude;
-  try {
-    const d = claude ? await claude.use('downloads') : null;
-    if (!d) return toast('Export is not available in this view', 'info');
-    const r = await d.save({ filename: name, data: text });
-    if (r.status === 'saved') toast(`Exported ${name}`);
-  } catch (e) {
-    const code = (e as { code?: string }).code;
-    if (code !== 'declined' && code !== 'dismissed') toast('Export was not saved', 'info');
-  }
-}
 
 const DOT = { crit: 'bg-crit', warn: 'bg-warn', mute: 'bg-ink-3/50', good: 'bg-good', info: 'bg-info' } as const;
 const TXT = { crit: 'text-crit font-semibold', warn: 'text-warn font-semibold', mute: 'text-ink-3', good: 'text-good', info: 'text-info' } as const;
@@ -232,7 +216,7 @@ export function FinanceTables({ stats, flows, records, setRecords, invRecords, s
   };
   return (
     <div id="payments" className="scroll-mt-28">
-      <Panel icon={Wallet} title="Tranche position" info="KLDX fees are our revenue: earned to date and any invoices the issuer still owes us. Issuer payment due is money the issuer owes investors for profit or principal; KLDX receives it and pays it out. Due to pay out is what KLDX must pay: release funds to the issuer, or investor payouts. Colours: red overdue, amber due within 10 days, grey later, green settled. All figures synthetic.">
+      <Panel icon={Wallet} title="Tranche position" scope="snapshot" info="KLDX fees are our revenue: earned to date and any invoices the issuer still owes us. Issuer payment due is money the issuer owes investors for profit or principal; KLDX receives it and pays it out. Due to pay out is what KLDX must pay: release funds to the issuer, or investor payouts. Colours: red overdue, amber due within 10 days, grey later, green settled. All figures synthetic.">
         <Position stats={stats} flows={flows} inv={inv} ed={ed} stage={stage} setStage={setStage} />
       </Panel>
     </div>
@@ -475,7 +459,7 @@ function RowEditor({ row, n, r, onSave, onCancel }: { row: SRow; n: number; r: R
             ? <input aria-label="Total received" autoFocus inputMode="numeric" value={amount} onChange={(e) => { setAmount(e.target.value); setErr(''); }} onKeyDown={keys} className={`${box} w-32 text-right`} />
             : <span className="num text-ink-2">{rm(amountDue)}</span>}
       </td>
-      <td className={STD}><input aria-label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} onKeyDown={keys} className={`${box} w-[132px]`} /></td>
+      <td className={STD}><DateField id="pay-date" label="Date" size="sm" value={date} onChange={setDate} /></td>
       <td className={STD}><input aria-label="Bank ref" autoFocus={kind !== 'issuer' && kind !== 'investors'} placeholder="e.g. MBB-261023-4821" value={ref} onChange={(e) => { setRef(e.target.value); setErr(''); }} onKeyDown={keys} className={`${box} w-40`} /></td>
       <td className={STD} colSpan={2}>
         <span className="flex gap-1">

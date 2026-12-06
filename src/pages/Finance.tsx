@@ -107,7 +107,7 @@ function FeePerformance({ months }: { months: Record<string, number | string>[] 
   const ytd = months.filter((m) => (m.month as string) >= '2026-01');
   const ytdTotal = ytd.reduce((a, m) => a + (m.total as number), 0);
   return (
-    <Panel icon={BarChart3} title="Revenue by fee type" info="Every fee earned each month, by type, from the KLDX Fees & Charges schedule (standard fees). Investor subscription fee is waived; deposit and withdrawal fees are absorbed by KLDX; small transaction fees (refund, transfer, trading) are not modelled."
+    <Panel icon={BarChart3} title="Revenue by fee type" scope="snapshot" info="Every fee earned each month, by type, from the KLDX Fees & Charges schedule (standard fees). Investor subscription fee is waived; deposit and withdrawal fees are absorbed by KLDX; small transaction fees (refund, transfer, trading) are not modelled."
       actions={<Tabs label="Show" value={mode} onChange={setMode} tabs={[{ key: 'amount', label: 'Amount' }, { key: 'share', label: 'Share %' }]} />}>
       <div className="px-4 pb-4">
         <div className="h-[280px]">
@@ -159,7 +159,7 @@ function TopRevenue({ stats }: { stats: TrancheStats[] }) {
   const fees = feesByTranche(thresholds);
   const top = stats.map((s) => ({ s, f: fees.get(s.tranche.id) })).filter((x) => x.f && x.f.total > 0).sort((a, b) => b.f!.total - a.f!.total).slice(0, 6);
   return (
-    <Panel icon={Trophy} title="Top revenue tranches" info="All fees earned per tranche to date. The bar shows the fee mix.">
+    <Panel icon={Trophy} title="Top revenue tranches" scope="snapshot" info="All fees earned per tranche to date. The bar shows the fee mix.">
       <ol className="divide-y divide-line/70 px-6 pb-4">
         {top.map(({ s, f }, i) => (
           <li key={s.tranche.id}>
@@ -214,7 +214,7 @@ function TrancheHover({ s, x, y }: { s: TrancheStats; x: number; y: number }) {
 function Pipeline({ stats, stage, setStage }: { stats: TrancheStats[]; stage: string; setStage: (s: string) => void }) {
   const [tip, setTip] = useState<{ s: TrancheStats; x: number; y: number } | null>(null);
   return (
-    <Panel icon={Workflow} title="Tranche pipeline" info="Every tranche by stage. Click a stage to show only its tranches in the table below; hover a tranche name for its details.">
+    <Panel icon={Workflow} title="Tranche pipeline" scope="snapshot" info="Every tranche by stage. Click a stage to show only its tranches in the table below; hover a tranche name for its details.">
       <ol className="grid grid-cols-1 gap-3 px-6 pb-5 sm:grid-cols-3 min-[1400px]:grid-cols-6 min-[1400px]:gap-0">
         {TRANCHE_STAGES.map((st, k) => {
           const inStage = stats.filter((s) => s.tranche.stage === st).sort((a, b) => b.tranche.closeDate.localeCompare(a.tranche.closeDate));
@@ -293,7 +293,7 @@ function CompanyPnl() {
   const history = [...months].reverse().slice(0, 4);
 
   return (
-    <Panel icon={FileSpreadsheet} title="Company P&L" info="Finance uploads the month-end P&L. Revenue is shown as reported and against the dashboard's all-fee calculation, with any difference flagged. Upload is not connected in this prototype."
+    <Panel icon={FileSpreadsheet} title="Company P&L" scope="snapshot" info="Finance uploads the month-end P&L. Revenue is shown as reported and against the dashboard's all-fee calculation, with any difference flagged. Upload is not connected in this prototype."
 >
       <div className="grid grid-cols-1 gap-6 px-6 pb-6 xl:grid-cols-12">
         <div className="space-y-4 xl:col-span-4">

@@ -52,7 +52,7 @@ export const OBLIGATIONS: Obligation[] = [
     nextAction: 'Finalise and submit; record reason for late submission.', latestUpdate: '22 Oct: awaiting final sign-off from Finance.', hasDocument: true,
   },
   {
-    id: 'OBL-11', short: 'Bayu profit payment', issuerId: 'ISS-02', trancheId: 'TR-2604', title: 'Bayu Lestari Solar Note 2 profit payment', type: 'Profit payment', dueDate: '2026-12-15',
+    id: 'OBL-11', short: 'Bayu profit payment', issuerId: 'ISS-02', trancheId: 'TR-2604', title: 'Bayu Lestari Green Sukuk 1 profit payment', type: 'Profit payment', dueDate: '2026-12-15',
     owner: 'Head of Finance', supportingDept: 'Investor Operations', status: 'Not started', risk: 'Low',
     nextAction: 'No action until December collection cycle.', latestUpdate: 'Scheduled.', hasDocument: true,
   },
@@ -72,7 +72,7 @@ export const OBLIGATIONS: Obligation[] = [
     nextAction: 'Submit updated cash-flow projections.', latestUpdate: '18 Oct: projections requested from issuer.', hasDocument: false,
   },
   {
-    id: 'OBL-15', short: 'Selatan profit payment', issuerId: 'ISS-01', trancheId: 'TR-2606', title: 'Selatan Agro Note 2 profit payment', type: 'Profit payment', dueDate: '2026-12-12',
+    id: 'OBL-15', short: 'Selatan profit payment', issuerId: 'ISS-01', trancheId: 'TR-2606', title: 'Selatan Agro Income Fund distribution', type: 'Profit payment', dueDate: '2026-12-12',
     owner: 'Head of Finance', supportingDept: 'Investor Operations', status: 'Not started', risk: 'Medium',
     nextAction: 'Monitor given overdue Q3 accounts.', latestUpdate: '30 Sep: payment date confirmed.', hasDocument: true,
   },

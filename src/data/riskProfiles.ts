@@ -1,10 +1,13 @@
+import { INVESTORS } from './investors';
+
 /**
- * Synthetic AML/CDD risk profile per investor. Illustrative only: the factors, weights and
+ * Synthetic AML/CDD risk rating (watchlist screening) per investor. Illustrative only: the factors, weights and
  * thresholds are prototype assumptions, not KLDX's customer risk methodology, which
  * Compliance would own.
  */
 export type RiskFactor = 'PEP connection' | 'High-risk jurisdiction' | 'Source of funds unclear' | 'Complex ownership';
-export type RiskLevel3 = 'Low' | 'Medium' | 'High';
+/** Risk rating from watchlist screening. 'Pending' = AML screening not finished, so no rating yet. */
+export type RiskLevel3 = 'Pending' | 'Low' | 'Medium' | 'High';
 
 export interface RiskProfile {
   investorId: string;
@@ -50,14 +53,17 @@ export function scoreOf(factors: RiskFactor[]): number {
   return factors.reduce((a, f) => a + WEIGHT[f], 0);
 }
 
-export function levelOf(factors: RiskFactor[]): RiskLevel3 {
+export function levelOf(factors: RiskFactor[]): Exclude<RiskLevel3, 'Pending'> {
   const s = scoreOf(factors);
   return s >= 3 ? 'High' : s >= 1 ? 'Medium' : 'Low';
 }
 
+/** Investors whose AML screening has not finished, so their risk cannot be rated yet. */
+const PENDING = new Set(INVESTORS.filter((i) => i.aml !== 'Completed').map((i) => i.id));
+
 export function riskProfileFor(investorId: string): RiskProfile {
-  const factors = FACTORS[investorId] ?? [];
-  const level = levelOf(factors);
+  const factors = PENDING.has(investorId) ? [] : FACTORS[investorId] ?? [];
+  const level: RiskLevel3 = PENDING.has(investorId) ? 'Pending' : levelOf(factors);
   const cleared = CLEARED[investorId] ?? null;
   return {
     investorId, factors, level,

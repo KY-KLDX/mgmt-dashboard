@@ -1,8 +1,9 @@
-import { AS_OF, daysBetween, daysFromAsOf } from '../../data/asOf';
+import { AS_OF, addDays, daysBetween, daysFromAsOf } from '../../data/asOf';
 import { ALLOCATIONS } from '../../data/allocations';
-import { SUBSCRIPTIONS } from '../../data/investors';
+import { INVESTORS, SUBSCRIPTIONS } from '../../data/investors';
 import type { Thresholds } from '../../data/thresholds';
-import type { Tranche } from '../../data/types';
+import { INVESTOR_CLASSES, type Tranche } from '../../data/types';
+import { paymentSchedule } from './fees';
 import { allTrancheStats, trancheById, type TrancheStats } from './finance';
 
 /** Investors holding an allocated subscription in the tranche. */
@@ -86,5 +87,67 @@ export function allocationTracker(): AllocationRow[] {
       releaseDue: tranche.issueDate,
       blocker: a.blocker,
     };
+  });
+}
+
+// ---- Tranche lifecycle (merged subscription + post-close table) ----------------------------
+
+/** The process after close, in order. Release of funds to the issuer is a Finance step (see Finance). */
+export const LIFECYCLE = ['Cap allocation', 'Mint tokens', 'Allocate tokens', 'Notify investors', 'Profit payments', 'Redeemed'] as const;
+export type LifecycleStep = (typeof LIFECYCLE)[number];
+
+export interface LifecycleItem { step: LifecycleStep; state: StepState; date: string | null; detail: string | null }
+
+export interface LifecycleRow {
+  stats: TrancheStats;
+  /** Current = open or fully subscribed · Upcoming = not open yet · Active = closed, not yet fully paid out and redeemed · Redeemed. */
+  group: 'Current' | 'Upcoming' | 'Active' | 'Redeemed';
+  items: LifecycleItem[];
+  /** First step not done, or null before close and after redemption. */
+  current: LifecycleItem | null;
+  done: number;
+  blocker: string | null;
+}
+
+const isLive = (t: Tranche) => t.stage === 'Open' || t.stage === 'Fully Subscribed';
+
+export function trancheLifecycle(th: Thresholds): LifecycleRow[] {
+  const alloc = new Map(allocationTracker().map((a) => [a.tranche.id, a]));
+  return allTrancheStats(th).map((s) => {
+    const t = s.tranche;
+    const group: LifecycleRow['group'] = t.stage === 'Upcoming' ? 'Upcoming' : isLive(t) ? 'Current' : t.maturityDate < AS_OF ? 'Redeemed' : 'Active';
+    if (group === 'Upcoming' || group === 'Current') {
+      return { stats: s, group, items: LIFECYCLE.map((step) => ({ step, state: 'not started' as StepState, date: null, detail: null })), current: null, done: 0, blocker: null };
+    }
+    const a = alloc.get(t.id);
+    // Older tranches without a tracker record completed the token steps by the issue date.
+    const conf = a ? a.steps.confirm : 'done';
+    const mint = a ? a.steps.mint : 'done';
+    const allocate = a ? a.steps.allocate : 'done';
+    const pays = paymentSchedule(s);
+    const paid = pays.filter((p) => p.due < AS_OF).length;
+    const redeemed = t.maturityDate < AS_OF;
+    const items: LifecycleItem[] = [
+      { step: 'Cap allocation', state: conf, date: a?.confirmedOn ?? addDays(t.closeDate, 1), detail: `${allocatedInvestors(t.id).length} successful investors` },
+      { step: 'Mint tokens', state: mint, date: a ? a.mintedOn : addDays(t.closeDate, 2), detail: mint === 'blocked' ? 'On hold' : null },
+      { step: 'Allocate tokens', state: allocate, date: a ? a.allocatedOn : addDays(t.closeDate, 3), detail: a && allocate === 'in progress' ? `${a.allocated}/${a.investors} wallets done` : null },
+      { step: 'Notify investors', state: allocate === 'done' ? 'done' : allocate === 'in progress' ? 'in progress' : 'not started', date: a ? a.allocatedOn : addDays(t.closeDate, 3), detail: null },
+      { step: 'Profit payments', state: allocate !== 'done' ? 'not started' : paid === pays.length ? 'done' : 'in progress', date: pays[Math.min(paid, pays.length - 1)]?.due ?? null,
+        detail: `${paid} of ${pays.length} paid${paid < pays.length ? ` · next ${pays[paid].due}` : ''}` },
+      { step: 'Redeemed', state: redeemed ? 'done' : 'not started', date: t.maturityDate, detail: null },
+    ];
+    const current = items.find((i) => i.state !== 'done') ?? null;
+    return { stats: s, group, items, current, done: items.filter((i) => i.state === 'done').length, blocker: a?.blocker && current && current.step !== 'Profit payments' ? a.blocker : null };
+  });
+}
+
+// ---- Holders by investor classification (tranche drawer) ----------------------------------
+
+export function holdersByClass(trancheId: string) {
+  const byId = new Map(INVESTORS.map((i) => [i.id, i]));
+  const subs = SUBSCRIPTIONS.filter((x) => x.trancheId === trancheId && x.status === 'Allocated');
+  return INVESTOR_CLASSES.map((c) => {
+    const xs = subs.filter((x) => byId.get(x.investorId)!.classification === c);
+    return { cls: c, investors: new Set(xs.map((x) => x.investorId)).size, amount: xs.reduce((a, x) => a + x.amount, 0) };
   });
 }

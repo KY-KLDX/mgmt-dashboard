@@ -1,4 +1,7 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, type LucideIcon } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, Clock, type LucideIcon } from 'lucide-react';
+import { AS_OF } from '../../data/asOf';
+import { dateShort } from '../../lib/format';
+import { useApp } from '../../state/AppState';
 import type { ReactNode } from 'react';
 import { Sparkline } from '../charts/Sparkline';
 import { MoneyValue, type KpiDelta } from './KpiCard';
@@ -54,8 +57,10 @@ export function HeroKpi({ icon: Icon, tone, label, value, delta, spark, bars, on
 }
 
 /** Card with a serif title, a leading icon, optional (i) note and header actions. */
-export function Panel({ icon: Icon, title, children, iconTile, info, actions }: {
+export function Panel({ icon: Icon, title, children, iconTile, info, actions, scope }: {
   icon: LucideIcon; title: string; children: ReactNode; iconTile?: TileTone; info?: string; actions?: ReactNode;
+  /** 'period' = follows the period selector; 'snapshot' = latest position, not affected by it. */
+  scope?: 'period' | 'snapshot';
 }) {
   return (
     <section className="card flex h-full min-w-0 flex-col overflow-hidden">
@@ -64,9 +69,29 @@ export function Panel({ icon: Icon, title, children, iconTile, info, actions }: 
         <Icon size={24} className={iconTile === 'red' ? 'text-crit' : 'text-ink'} aria-hidden />
         <h2 className="font-display text-[21px] font-semibold tracking-tight">{title}</h2>
         {info && <InfoTip text={info} label={`About ${title}`} wide />}
+        {scope && <ScopeTag scope={scope} />}
         {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </section>
+  );
+}
+
+/**
+ * Small grey tag next to a panel title saying whether the period selector changes it.
+ * Same calendar icon as the selector; a clock for snapshots.
+ */
+export function ScopeTag({ scope }: { scope: 'period' | 'snapshot' }) {
+  const { period } = useApp();
+  const Icon = scope === 'period' ? CalendarDays : Clock;
+  const same = period.start.slice(0, 7) === period.end.slice(0, 7);
+  const text = scope === 'period'
+    ? `${same ? Number(period.start.slice(8, 10)) : dateShort(period.start)}–${dateShort(period.end)}`
+    : `as at ${dateShort(AS_OF)}`;
+  const tip = scope === 'period' ? `Follows the period selector (${period.label}).` : 'Latest position. The period selector does not change this.';
+  return (
+    <span title={tip} data-scope={scope} className="num inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-[11.5px] font-medium text-ink-3">
+      <Icon size={12} aria-hidden />{text}<span className="sr-only">. {tip}</span>
+    </span>
   );
 }

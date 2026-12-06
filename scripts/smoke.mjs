@@ -37,22 +37,22 @@ await p.keyboard.press('Escape');
 
 // Period control
 await p.locator('#period').selectOption({ label: 'September 2026' }); await p.waitForTimeout(200);
-check('Month pick sets dates', (await p.locator('#from').inputValue()) === '2026-09-01' && (await p.locator('#to').inputValue()) === '2026-09-30');
-await p.locator('#from').fill('2026-09-10'); await p.waitForTimeout(200);
+check('Month pick sets dates (day first)', (await p.locator('#from').inputValue()) === '01/09/2026' && (await p.locator('#to').inputValue()) === '30/09/2026');
+await p.locator('#from').fill('10/09/2026'); await p.locator('#from').press('Enter'); await p.waitForTimeout(200);
 check('Editing a date makes a custom range', (await p.locator('#period').inputValue()) === 'CUSTOM');
 await p.locator('#period').selectOption({ label: 'Year to date 2026' }); await p.waitForTimeout(200);
-check('Year to date option', (await p.locator('#from').inputValue()) === '2026-01-01');
+check('Year to date option', (await p.locator('#from').inputValue()) === '01/01/2026');
 check('No demo settings button', (await p.getByRole('button', { name: /Demo settings/ }).count()) === 0);
 
 // Investors page: activity feed and exceptions
 await nav(/Investor Operations/); await p.waitForTimeout(300);
 check('Investors page shows activity feed', await p.getByText('Recent investor activity').isVisible());
 await p.getByRole('tab', { name: 'Profile updates' }).click(); await p.waitForTimeout(150);
-check('Profile updates tab lists investor-type change', await p.evaluate(() => document.body.innerText.includes('Updated investor type')));
+check('Profile updates name the field only', await p.evaluate(() => document.body.innerText.includes('Updated investor classification') && !document.body.innerText.includes('→ Sophisticated')));
 check('Account alerts card replaces Priority exceptions', await p.getByText('Account alerts').first().isVisible());
 await p.getByRole('button', { name: /need manual review/ }).click(); await p.waitForTimeout(500);
 const riskText = await p.locator('#investor-table').innerText();
-check('Risk card "need review" filters the table to high-risk reviews', /High risk · awaiting review/.test(riskText) && /\b4 investors\b/.test(riskText), riskText.match(/\d+ investors/)?.[0] ?? '');
+check('Risk card "need review" filters the table to high-risk reviews', /High risk · awaiting review/.test(riskText) && /\b3 investors\b/.test(riskText), riskText.match(/\d+ investors/)?.[0] ?? '');
 await p.getByRole('button', { name: /Recent bank-account change/ }).click(); await p.waitForTimeout(500);
 const tableText = await p.locator('#investor-table').innerText();
 check('Alert row filters the investor table', /Recent bank-account change/.test(tableText) && /\b2 investors\b/.test(tableText), tableText.match(/\d+ investors/)?.[0] ?? '');
@@ -60,7 +60,7 @@ check('Investor table shows IDs only', /INV-1001/.test(tableText) && !/INV-\d{4}
 const feedText = await p.locator('section', { hasText: 'Recent investor activity' }).first().innerText();
 check('Activity feed shows ID and initials', /INV-\d{4} · [A-Z]{2,}/.test(feedText));
 await p.locator('#investor-table').getByRole('button', { name: /Remove filter/ }).first().click(); await p.waitForTimeout(200);
-check('Clearing the filter restores the full table', /\b36 investors\b/.test(await p.locator('#investor-table').innerText()));
+{ const t = (await p.locator('#investor-table').innerText()).match(/\d+ investors/)?.[0]; check('Clearing the filter restores the full table', t === '58 investors', t ?? ''); }
 await p.getByRole('button', { name: /View all activity/ }).click(); await p.waitForTimeout(300);
 check('View all activity opens the full feed', (await p.locator('[role=dialog] h2').first().innerText()) === 'Investor activity');
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
@@ -75,7 +75,15 @@ check('Hovering a tranche shows the detail card', await p.getByRole('tooltip').f
 await ovRow.click(); await p.waitForTimeout(700);
 check('Clicking a tranche opens no drawer', (await p.locator('[role=dialog]').count()) === 0);
 check('…and lands on Investor Operations with the row highlighted', await p.locator(`#sp-${ovId}`).evaluate((el) => el.className.includes('bg-accent-soft')), ovId);
-check('Allocation & minting tracker renders', await p.evaluate(() => /Allocation & minting/i.test(document.body.innerText) && /Release funds/i.test(document.body.innerText)));
+const spText = await p.locator('#subscription-progress').innerText();
+check('Subscription progress: one table with Product and After close, no Gross requests or Daily pace', /Product/.test(spText) && /After close/.test(spText) && /Investment note/.test(spText) && !/Gross requests|Daily pace/i.test(spText) && !/Allocation & minting/i.test(await p.evaluate(() => document.body.innerText)));
+await p.locator('#subscription-progress').getByRole('tab', { name: /Upcoming/ }).click(); await p.waitForTimeout(150);
+check('Subscription progress: Upcoming filter shows only upcoming tranches', (await p.locator('#subscription-progress tbody tr[id^=sp-]').count()) === 1 && /in \d+ (days|weeks)/.test(await p.locator('#subscription-progress').innerText()));
+const invHead = await p.locator('#investor-table thead').innerText();
+check('Investor table: no Account, Review or CTOS; has KYC → AML, Risk rating and Notes', !/Account|Review|CTOS/.test(invHead) && /KYC → AML/.test(invHead) && /Risk rating/.test(invHead) && /Notes/.test(invHead));
+check('Investor table: Download CSV and tranche filter present', await p.locator('#investor-table').getByRole('button', { name: 'Download CSV' }).isVisible() && await p.locator('#inv-tr').isVisible());
+check('Investor table: first row needs an AML check (urgency sort)', /AML screening pending/.test(await p.locator('#investor-table tbody tr').first().innerText()));
+check('Panels say whether the period changes them', (await p.locator('[data-scope=period]').count()) >= 1 && (await p.locator('[data-scope=snapshot]').count()) >= 3);
 
 // Phone: Overview progress fits without sideways scrolling
 {
@@ -86,6 +94,9 @@ check('Allocation & minting tracker renders', await p.evaluate(() => /Allocation
   check('Phone: every tranche block fully visible in its card', fits);
   await m.close();
 }
+
+// Top period dates read day first
+check('Period dates read dd/mm/yyyy', /^\d{2}\/\d{2}\/\d{4}$/.test(await p.locator('#from').inputValue()) && /^\d{2}\/\d{2}\/\d{4}$/.test(await p.locator('#to').inputValue()));
 
 // Sidebar: 'Investor Operations' stays on one line when selected
 await nav(/Investor Operations/); await p.waitForTimeout(200);

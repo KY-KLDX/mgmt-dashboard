@@ -8,7 +8,7 @@ import { date, rm, rmShort } from '../format';
 import { investorLabel } from '../identity';
 import type { LinkTarget } from '../nav';
 import { allTrancheStats } from './finance';
-import { isCtosIncomplete, isKycIncomplete, onboardingAge } from './investors';
+import { isKycIncomplete, isAmlIncomplete, onboardingAge } from './investors';
 import { govDecision, govOpen, govOverdue, govPrepMissed, incidentOpen, obligationOpen, obligationOverdue, riskOverdue, riskRating } from './ops';
 
 export type Area = 'Finance' | 'Investors' | 'Issuers' | 'Technology' | 'Governance';
@@ -128,16 +128,16 @@ export function buildAlerts(gov: GovItem[], th: Thresholds): Alert[] {
   }
 
   // Onboarding backlog.
-  const ctos = INVESTORS.filter((i) => isCtosIncomplete(i));
   const kyc = INVESTORS.filter((i) => isKycIncomplete(i));
-  const stale = [...ctos, ...kyc].filter((i) => onboardingAge(i) > th.onboardingStaleDays);
-  if (ctos.length + kyc.length >= th.onboardingBacklogCount) {
+  const aml = INVESTORS.filter((i) => isAmlIncomplete(i));
+  const stale = [...kyc, ...aml].filter((i) => onboardingAge(i) > th.onboardingStaleDays);
+  if (kyc.length + aml.length >= th.onboardingBacklogCount) {
     out.push({
       id: 'AL-ONBOARDING', severity: stale.length >= th.onboardingBacklogCount ? 'High' : 'Medium',
-      title: `${ctos.length + kyc.length} incomplete onboarding cases (${ctos.length} CTOS, ${kyc.length} KYC); ${stale.length} older than ${th.onboardingStaleDays} days`,
-      headline: `${ctos.length + kyc.length} onboardings stuck`,
+      title: `${kyc.length + aml.length} incomplete onboarding cases (${kyc.length} KYC, ${aml.length} AML); ${stale.length} older than ${th.onboardingStaleDays} days`,
+      headline: `${kyc.length + aml.length} onboardings stuck`,
       area: 'Investors', owner: 'Head of Investor Operations', date: null, dateKind: 'since',
-      action: 'Chase stale cases; review eKYC vendor turnaround (INC-2603).', link: { page: 'investors', params: { list: 'onboarding' } },
+      action: 'Chase stale cases; review screening turnaround (INC-2603).', link: { page: 'investors', params: { list: 'onboarding' } },
     });
   }
 

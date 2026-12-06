@@ -5,6 +5,7 @@ import { MIN_DATE, PERIOD_OPTIONS, keyForRange, type PeriodKey, type Range } fro
 import { HeaderSearch } from './HeaderSearch';
 import { useApp } from '../../state/AppState';
 import { Button } from '../ui/Primitives';
+import { DateField } from '../ui/DateField';
 
 /**
  * Fine flowing lines that fade in from the right, after the KLDX website's line art.
@@ -71,15 +72,9 @@ export function TopBar() {
             <ChevronDown size={16} className="pointer-events-none absolute right-3 text-ink-2" aria-hidden />
           </span>
           <span className="flex items-center gap-1.5 text-[13px] text-ink-3">
-            <label htmlFor="from" className="sr-only">Start date</label>
-            <input id="from" type="date" min={MIN_DATE} max={period.end} value={period.start}
-              onChange={(e) => e.target.value && setRange({ start: e.target.value, end: period.end })}
-              className="num h-10 rounded-lg border border-line bg-surface px-2.5 text-[13.5px] text-ink" />
+            <DateField id="from" label="Start date" min={MIN_DATE} max={period.end} value={period.start} onChange={(v) => setRange({ start: v, end: period.end })} />
             <span aria-hidden>–</span>
-            <label htmlFor="to" className="sr-only">End date</label>
-            <input id="to" type="date" min={period.start} max={AS_OF} value={period.end}
-              onChange={(e) => e.target.value && setRange({ start: period.start, end: e.target.value })}
-              className="num h-10 rounded-lg border border-line bg-surface px-2.5 text-[13.5px] text-ink" />
+            <DateField id="to" label="End date" min={period.start} max={AS_OF} value={period.end} onChange={(v) => setRange({ start: period.start, end: v })} />
           </span>
         </div>
         <span className="flex items-center gap-1.5 text-[13.5px] text-ink-3">

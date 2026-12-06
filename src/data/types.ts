@@ -34,11 +34,15 @@ export const TRANCHE_STAGES: TrancheStage[] = [
   'Matured',
 ];
 
+/** Product type. Secondary trading is not a product: it is trading of one of these. */
+export type Product = 'Investment note' | 'Bond / sukuk' | 'Equity' | 'Fund';
+export const PRODUCTS: Product[] = ['Investment note', 'Bond / sukuk', 'Equity', 'Fund'];
+
 export interface Tranche {
   id: string;
   name: string;
   issuerId: string;
-  instrument: string;
+  instrument: Product;
   openDate: ISODate;
   closeDate: ISODate;
   issueDate: ISODate;
@@ -74,18 +78,23 @@ export type AccountStatus =
   | 'Registered'
   | 'Under review';
 
+export type InvestorClass = 'Retail' | 'Sophisticated' | 'Angel';
+export const INVESTOR_CLASSES: InvestorClass[] = ['Retail', 'Sophisticated', 'Angel'];
+
 export interface Investor {
   id: string; // investor ID, e.g. INV-1047
   /** Initials only (e.g. "SFO"). Full names are deliberately not stored in the dashboard. */
   initials: string;
   type: 'Individual' | 'Corporate';
+  /** Investor classification (synthetic). */
+  classification: InvestorClass;
   registeredOn: ISODate;
   onboardingStartedOn: ISODate | null;
-  ctosCompletedOn: ISODate | null;
   kycCompletedOn: ISODate | null;
+  amlCompletedOn: ISODate | null;
   approvedOn: ISODate | null;
-  ctos: StepStatus;
   kyc: StepStatus;
+  aml: StepStatus;
   accountStatus: AccountStatus;
   issues: string[];
   lastActivity: ISODate;
@@ -106,7 +115,19 @@ export interface Transaction {
   channel?: 'Investor' | 'Manual';
 }
 
-export type ProfileChangeType = 'Investor type' | 'Contact details' | 'Bank account' | 'Address / ID re-verification';
+/** Profile fields whose change is tracked. Only the field name is shown, never the old or new value. */
+export type ProfileChangeType =
+  | 'Bank account'
+  | 'Purpose of investment'
+  | 'Source of wealth'
+  | 'Investor type'
+  | 'Investor classification'
+  | 'Industry / occupation'
+  | 'Employer name'
+  | 'Employment status'
+  | 'Address'
+  | 'Title'
+  | 'Phone number';
 
 export interface ProfileChange {
   id: string;
@@ -114,7 +135,7 @@ export interface ProfileChange {
   type: ProfileChangeType;
   date: ISODate;
   time: string; // HH:MM
-  /** Short description. Never contains the changed values for contact, bank or ID data. */
+  /** Short description. Never contains the old or new value. */
   summary: string;
   status: 'Completed' | 'Pending review';
 }
