@@ -1,7 +1,8 @@
 // Synthetic fee model from the KLDX Fees & Charges schedule (30.03.2026), standard fees.
 import { AS_OF, daysFromAsOf, monthKey } from '../../data/asOf';
 import type { Thresholds } from '../../data/thresholds';
-import { allTrancheStats, isAllocatedStage, type TrancheStats } from './finance';
+import { allTrancheStats, isAllocatedStage, trancheById, type TrancheStats } from './finance';
+import { PRODUCTS, type Product } from '../../data/types';
 import { allocatedInvestors } from './operations';
 
 export const addMonths = (iso: string, n: number) => {
@@ -213,4 +214,18 @@ export function invoiceState(inv: Invoice, rec?: { date: string; ref: string; by
   const overdueDays = paid ? 0 : Math.max(0, -daysFromAsOf(inv.due));
   const status = paid ? (inv.collection === 'Invoice' ? 'Paid' : 'Deducted') : overdueDays > 0 ? 'Overdue' : 'Outstanding';
   return { inv, paid, outstanding, overdueDays, status };
+}
+
+// ---- Revenue by product (Executive Overview) ------------------------------------------------
+
+/** Fees earned between two dates, by the product of the tranche that earned them. */
+export function revenueByProduct(th: Thresholds, start: string, end: string): { product: Product; amount: number }[] {
+  const ev = feeEvents(th).filter((e) => e.date >= start && e.date <= end);
+  return PRODUCTS.map((product) => ({ product, amount: ev.filter((e) => trancheById(e.trancheId)?.instrument === product).reduce((a, e) => a + e.amount, 0) }));
+}
+
+/** Tokens in circulation at the reporting date (face value of issued, not yet matured tranches), by product. */
+export function circulationByProduct(th: Thresholds): { product: Product; amount: number }[] {
+  const cur = allTrancheStats(th).filter((s) => s.tranche.closeDate <= AS_OF && s.tranche.maturityDate > AS_OF && isAllocatedStage(s.tranche.stage));
+  return PRODUCTS.map((product) => ({ product, amount: cur.filter((s) => s.tranche.instrument === product).reduce((a, s) => a + s.successful, 0) }));
 }

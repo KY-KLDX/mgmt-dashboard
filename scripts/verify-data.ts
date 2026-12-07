@@ -22,7 +22,13 @@ import { govOpen, govOverdue, obligationOverdue } from '../src/lib/selectors/ops
 import { buildPeriod } from '../src/lib/period';
 import { allocationTracker, holdersByClass, subscriptionProgress, trancheLifecycle } from '../src/lib/selectors/operations';
 import { feeEvents, feeInvoices, feesIn, invoiceState, stepState, workflow } from '../src/lib/selectors/fees';
-import { PNL } from '../src/data/pnl';
+import { FY_MONTHS, PNL, revenueBudget } from '../src/data/pnl';
+import { TRADES, tradeCash } from '../src/data/trades';
+import { LINKED_GROUPS } from '../src/data/linkedAccounts';
+import { holdingOf, holdersOf } from '../src/lib/selectors/holdings';
+import { linkedTrades, priceMoveTrades } from '../src/lib/selectors/activity';
+import { sharesOf, upcomingPayments, whoInvests } from '../src/lib/selectors/operations';
+import { circulationByProduct, feesByMonth, revenueByProduct } from '../src/lib/selectors/fees';
 
 const th = DEFAULT_THRESHOLDS;
 let failures = 0;
@@ -175,6 +181,44 @@ check('Needs-checking sort puts AML-pending investors first', (() => {
   const ms = allInvestorMetrics().map((m) => ({ m, c: manualCheck(m, th) }));
   return ms.every(({ m, c }) => (c.rank === 0) === isAmlIncomplete(m.inv));
 })());
+
+// ---- Phase 2: secondary trading, surveillance, payments, issuers, revenue vs target ----------
+const trMap = new Map(TRANCHES.map((t) => [t.id, t]));
+const invMap = new Map(INVESTORS.map((i) => [i.id, i]));
+check('Trades only on issued, not-yet-matured tranches, after issue', TRADES.every((t) => { const x = trMap.get(t.trancheId)!; return x.stage === 'Issued / Settled' && t.date >= x.issueDate && t.date < x.maturityDate && t.date <= AS_OF; }));
+check('Trade buyers are fully verified on the trade date; seller ≠ buyer', TRADES.every((t) => { const b = invMap.get(t.buyerId)!; return t.buyerId !== t.sellerId && !!b.approvedOn && b.approvedOn <= t.date && !!b.amlCompletedOn && b.amlCompletedOn <= t.date; }));
+check('A seller never sells more than they hold (at every trade date)', TRADES.every((t) => holdingOf(t.sellerId, t.trancheId, t.date) >= 0));
+check('No negative holding at the reporting date', INVESTORS.every((i) => TRANCHES.every((t) => holdingOf(i.id, t.id) >= 0)));
+check('Trades net to zero: Σ holdings = successful amount on every allocated tranche', allTrancheStats(th).filter((x) => ['Closed', 'Issued / Settled', 'Matured'].includes(x.tranche.stage)).every((x) => [...holdersOf(x.tranche.id).values()].reduce((a, b) => a + b, 0) === x.successful));
+check('Trade cash keeps every wallet at or above zero', allInvestorMetrics().every((m) => m.wallet >= 0), `${Math.min(...allInvestorMetrics().map((m) => Math.round(m.wallet)))}`);
+check('Σ current holdings (all investors) = tokens in circulation', allInvestorMetrics().reduce((a, m) => a + m.current, 0) === circulationByProduct(th).reduce((a, p) => a + p.amount, 0));
+check('Trading activity: one Bought and one Sold line per trade', allActivity().filter((e) => e.tag === 'Trade').length === TRADES.filter((t) => t.date <= AS_OF).length * 2);
+const exAll = investorExceptions(th);
+check('Surveillance alerts derived from trades: price move and linked accounts', exAll.find((x) => x.key === 'price')!.count === priceMoveTrades().length && priceMoveTrades().length > 0 && exAll.find((x) => x.key === 'linked')!.count === linkedTrades().length && linkedTrades().length > 0);
+check('Linked-account alerts only name IDs in a linked group; every alert ID exists', linkedTrades().every((t) => LINKED_GROUPS.some((g) => g.ids.includes(t.buyerId) && g.ids.includes(t.sellerId))) && exAll.every((x) => x.ids.every((id) => invMap.has(id))));
+check('Every alert sits in one tab group', exAll.every((x) => ['surveillance', 'amlkyc', 'payments'].includes(x.group)));
+const fun = funnel(null);
+check('Funnel waterfall: registered − Σ step losses = holding a subscription', fun[0].count - fun.slice(1).reduce((a, x, k) => a + (fun[k].count - x.count), 0) === fun[fun.length - 1].count);
+check('Funnel end = investors holding a current position', fun[fun.length - 1].count === activeInvestors().length, `${fun[fun.length - 1].count}`);
+// Upcoming payments: same selector as Finance's "due within 30 days".
+const up30 = upcomingPayments(th, 30);
+const up90 = upcomingPayments(th, 90);
+check('Upcoming payments: 30-day list ⊂ 90-day list, sorted by due date', up30.every((p) => up90.some((q) => q.key === p.key)) && up90.every((p, i, a) => !i || a[i - 1].due <= p.due));
+check('Upcoming payments: funding received never exceeds the amount; overdue only when past due', up90.every((p) => p.received <= p.amount && (p.status === 'Overdue') === (p.days < 0)));
+// Issuers page.
+const bandNow = bands(DEFAULT_BANDS);
+check('Investor AUM tiles = Σ bands = Σ current holdings', bandNow.reduce((a, b) => a + b.amount, 0) === activeInvestors().reduce((a, m) => a + m.current, 0));
+const who = whoInvests();
+check('Who invests: every waffle adds up to 100 squares', who.every((w) => [w.amount, w.investors, ...w.tranches.flatMap((t) => [t.amount, t.investors])].every((v) => sharesOf(v).reduce((a, b) => a + b, 0) === 100)));
+check('Who invests: issuer amount = Σ its tranches; unique investors ≤ Σ tranche investors', who.every((w) => w.totalAmount === w.tranches.reduce((a, t) => a + t.amount.reduce((x, y) => x + y, 0), 0) && w.totalInvestors <= w.tranches.reduce((a, t) => a + t.investors.reduce((x, y) => x + y, 0), 0)));
+check('Who invests: Σ class investors = unique investors per issuer', who.every((w) => w.investors.reduce((a, b) => a + b, 0) === w.totalInvestors));
+// Executive Overview.
+const fyRows = feesByMonth(th, FY_MONTHS);
+const ytdFees = feesIn(th, '2026-01-01', AS_OF);
+check('Revenue vs target: Σ monthly bars = year-to-date revenue', Math.abs(fyRows.reduce((a, r) => a + (r.total as number), 0) - ytdFees) < 1);
+check('Full-year target = Σ 12 monthly budgets; P&L months use the P&L budget', FY_MONTHS.length === 12 && FY_MONTHS.every((m) => { const p = PNL.find((r) => r.month === m); return revenueBudget(m) > 0 && (!p || p.budget.revenue === revenueBudget(m)); }));
+check('By product: Σ product revenue = year-to-date revenue', Math.abs(revenueByProduct(th, '2026-01-01', AS_OF).reduce((a, p) => a + p.amount, 0) - ytdFees) < 1);
+check('Trade cash recorded at price × face', TRADES.every((t) => tradeCash(t) === Math.round(t.face * t.pricePct / 100)));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

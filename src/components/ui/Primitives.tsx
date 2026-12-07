@@ -96,12 +96,12 @@ export function Progress({ value, tone = 'accent', label }: { value: number; ton
   );
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string }) {
+export function Tabs<T extends string>({ tabs, value, onChange, label, dense = false }: { tabs: { key: T; label: string; count?: number }[]; value: T; onChange: (v: T) => void; label: string; dense?: boolean }) {
   return (
     <div role="tablist" aria-label={label} className="flex flex-wrap gap-1 rounded-lg bg-sunken p-1">
       {tabs.map((t) => (
         <button key={t.key} role="tab" aria-selected={value === t.key} onClick={() => onChange(t.key)}
-          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${value === t.key ? 'bg-surface text-ink shadow-card' : 'text-ink-2 hover:text-ink'}`}>
+          className={`inline-flex items-center gap-1.5 rounded-md font-medium transition-colors ${dense ? 'px-2 py-1 text-[12.5px]' : 'px-3 py-1.5 text-[13px]'} ${value === t.key ? 'bg-surface text-ink shadow-card' : 'text-ink-2 hover:text-ink'}`}>
           {t.label}
           {t.count !== undefined && <span className={`num rounded-full px-1.5 text-[11px] ${value === t.key ? 'bg-accent-soft text-accent-ink' : 'bg-line/70 text-ink-3'}`}>{t.count}</span>}
         </button>

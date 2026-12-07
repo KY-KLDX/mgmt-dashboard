@@ -16,6 +16,7 @@ import { allInvestorMetrics, verifiedInvestors } from '../lib/selectors/investor
 import { useApp } from '../state/AppState';
 import { feesByMonth, feesIn } from '../lib/selectors/fees';
 import { useFillHeight, useFitCount } from '../hooks/useFit';
+import { ByProductPanel, RevenueTargetPanel } from './OverviewRevenue';
 
 /** Alert titles without the trailing status words, which the due chip already shows. */
 export function shortTitle(a: Alert): string {
@@ -199,7 +200,7 @@ export function OverviewPage() {
   const milestonesAll = timelineEvents().filter((e) => e.date >= AS_OF);
 
   // Fill the screen when there is room; otherwise keep the compact lists and scroll.
-  const fill = useFillHeight(820);
+  const fill = useFillHeight(1220);
   const fitProgress = useFitCount(fill.height !== null, progressAll.length, progressAll.length);
   const fitMilestones = useFitCount(fill.height !== null, milestonesAll.length, 3);
   const fitDecisions = useFitCount(fill.height !== null, alerts.length, 3);
@@ -221,6 +222,11 @@ export function OverviewPage() {
           delta={deltaAbs(act.length, verifiedInvestors(cmp.at).length, period.compare ? cl : cmp.label, true)}
           spark={investorSpark} onClick={() => navigate({ page: 'investors' })}
           info="Fully verified investors (KYC and AML done, account approved), whether or not they hold a subscription now." />
+      </div>
+
+      <div className="grid shrink-0 grid-cols-1 gap-5 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-7"><RevenueTargetPanel /></div>
+        <div className="min-w-0 xl:col-span-5"><ByProductPanel /></div>
       </div>
 
       <div className={`grid grid-cols-1 gap-5 xl:grid-cols-12 ${fill.height ? 'min-h-0 flex-1 grid-rows-[minmax(0,1fr)]' : ''}`}>

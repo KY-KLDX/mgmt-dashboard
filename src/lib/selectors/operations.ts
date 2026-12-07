@@ -1,9 +1,11 @@
 import { AS_OF, addDays, daysBetween, daysFromAsOf } from '../../data/asOf';
 import { ALLOCATIONS } from '../../data/allocations';
 import { INVESTORS, SUBSCRIPTIONS } from '../../data/investors';
+import { TRANCHES } from '../../data/tranches';
 import type { Thresholds } from '../../data/thresholds';
 import { INVESTOR_CLASSES, type Tranche } from '../../data/types';
-import { paymentSchedule } from './fees';
+import { paymentSchedule, stepState, workflow, type Entry } from './fees';
+import { holdersOf } from './holdings';
 import { allTrancheStats, trancheById, type TrancheStats } from './finance';
 
 /** Investors holding an allocated subscription in the tranche. */
@@ -143,11 +145,93 @@ export function trancheLifecycle(th: Thresholds): LifecycleRow[] {
 
 // ---- Holders by investor classification (tranche drawer) ----------------------------------
 
+/** Current holders by class: allocations plus secondary trades up to the reporting date. */
 export function holdersByClass(trancheId: string) {
   const byId = new Map(INVESTORS.map((i) => [i.id, i]));
-  const subs = SUBSCRIPTIONS.filter((x) => x.trancheId === trancheId && x.status === 'Allocated');
+  const held = [...holdersOf(trancheId)];
   return INVESTOR_CLASSES.map((c) => {
-    const xs = subs.filter((x) => byId.get(x.investorId)!.classification === c);
-    return { cls: c, investors: new Set(xs.map((x) => x.investorId)).size, amount: xs.reduce((a, x) => a + x.amount, 0) };
+    const xs = held.filter(([id]) => byId.get(id)!.classification === c);
+    return { cls: c, investors: xs.length, amount: xs.reduce((a, [, h]) => a + h, 0) };
   });
 }
+
+// ---- Upcoming payments to investors (shared by Investor Operations and Finance) ------------
+
+export interface UpcomingPayment {
+  key: string; trancheId: string; due: string; days: number; type: string; amount: number;
+  /** Issuer money received so far for this payment. */
+  received: number; issuerDone: boolean;
+  status: 'Overdue' | 'Short' | 'Funded' | 'Not yet';
+}
+
+/**
+ * Profit and principal payments to investors that are not yet paid out, due within `days` of the reporting
+ * date, plus anything overdue. One row per payment date per tranche. `records` are in-browser recorded
+ * entries (Finance page) keyed by step key; they reset on reload.
+ */
+export function upcomingPayments(th: Thresholds, days: number, records: Record<string, Entry[]> = {}): UpcomingPayment[] {
+  const released = new Map(allocationTracker().map((r) => [r.tranche.id, r.releasedOn]));
+  const out: UpcomingPayment[] = [];
+  for (const s of allTrancheStats(th)) {
+    const steps = workflow(s, released.get(s.tranche.id) ?? null).map((st) => stepState(st, records[st.key]));
+    for (const inv of steps.filter((x) => x.step.kind === 'investors' && !x.done)) {
+      const d = daysFromAsOf(inv.step.due);
+      if (d > days) continue;
+      const iss = steps.find((x) => x.step.kind === 'issuer' && x.step.due === inv.step.due)!;
+      const amount = inv.step.amount ?? 0;
+      const received = iss.done ? amount : iss.received;
+      out.push({
+        key: inv.step.key, trancheId: s.tranche.id, due: inv.step.due, days: d,
+        type: inv.step.label.includes('principal') ? 'Principal + profit' : 'Profit', amount, received, issuerDone: iss.done,
+        status: d < 0 ? 'Overdue' : iss.done ? 'Funded' : received > 0 ? 'Short' : 'Not yet',
+      });
+    }
+  }
+  return out.sort((a, b) => a.due.localeCompare(b.due) || b.amount - a.amount);
+}
+
+// ---- Who invests: investor classes per issuer and tranche (Issuers page) ------------------
+
+export const WHO_CLASSES = ['Sophisticated', 'Retail', 'Angel'] as const;
+export interface ClassSplit { amount: number[]; investors: number[] }
+export interface WhoTranche extends ClassSplit { trancheId: string; name: string }
+export interface WhoIssuer extends ClassSplit { issuerId: string; tranches: WhoTranche[]; totalAmount: number; totalInvestors: number }
+
+/** Whole-number percentages that always add up to 100 (largest remainder). Zero total → all zero. */
+export function sharesOf(values: number[]): number[] {
+  const t = values.reduce((a, b) => a + b, 0);
+  if (!t) return values.map(() => 0);
+  const raw = values.map((v) => (v / t) * 100);
+  const out = raw.map(Math.floor);
+  let left = 100 - out.reduce((a, b) => a + b, 0);
+  raw.map((v, i) => [v - out[i], i] as const).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { out[i]++; left--; } });
+  return out;
+}
+
+/**
+ * Who subscribed, by investor class: allocated plus pending subscriptions (primary market), per tranche and
+ * per issuer. Issuer investor counts are unique (one investor can hold several of the issuer's tranches).
+ * Counts and amounts only; no investor IDs leave this selector.
+ */
+export function whoInvests(): WhoIssuer[] {
+  const cls = new Map(INVESTORS.map((i) => [i.id, i.classification]));
+  const subs = SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' || s.status === 'Pending');
+  const split = (xs: typeof subs): ClassSplit => ({
+    amount: WHO_CLASSES.map((c) => xs.filter((x) => cls.get(x.investorId) === c).reduce((a, x) => a + x.amount, 0)),
+    investors: WHO_CLASSES.map((c) => new Set(xs.filter((x) => cls.get(x.investorId) === c).map((x) => x.investorId)).size),
+  });
+  const byIssuer = new Map<string, Tranche[]>();
+  for (const t of TRANCHES_SORTED()) { if (!subs.some((s) => s.trancheId === t.id)) continue; byIssuer.set(t.issuerId, [...(byIssuer.get(t.issuerId) ?? []), t]); }
+  return [...byIssuer].map(([issuerId, ts]) => {
+    const xs = subs.filter((s) => ts.some((t) => t.id === s.trancheId));
+    const all = split(xs);
+    return {
+      issuerId, ...all,
+      totalAmount: all.amount.reduce((a, b) => a + b, 0),
+      totalInvestors: new Set(xs.map((x) => x.investorId)).size,
+      tranches: ts.map((t) => ({ trancheId: t.id, name: t.name, ...split(xs.filter((x) => x.trancheId === t.id)) })),
+    };
+  }).sort((a, b) => b.totalAmount - a.totalAmount);
+}
+
+const TRANCHES_SORTED = () => [...TRANCHES].sort((a, b) => a.openDate.localeCompare(b.openDate));

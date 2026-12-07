@@ -19,6 +19,15 @@ export function rmShort(n: number): string {
   return rm(n);
 }
 
+/** Compact money for tight lists, e.g. "RM 3.90m", "RM 584k", "RM 950". */
+export function rmCompact(n: number): string {
+  const a = Math.abs(n);
+  const sign = n < 0 ? '−' : '';
+  if (a >= 1_000_000) return `${sign}RM ${(a / 1_000_000).toFixed(2)}m`;
+  if (a >= 10_000) return `${sign}RM ${Math.round(a / 1_000)}k`;
+  return rm(n);
+}
+
 /** Compact axis label, e.g. "RM 4m", "RM 250k". */
 export function rmAxis(n: number): string {
   const a = Math.abs(n);

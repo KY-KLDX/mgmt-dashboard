@@ -1,13 +1,15 @@
 import { AS_OF, addDays, daysBetween } from '../../data/asOf';
 import { INVESTORS, SUBSCRIPTIONS, TRANSACTIONS } from '../../data/investors';
+import { LINKED_GROUPS } from '../../data/linkedAccounts';
 import { PROFILE_CHANGES } from '../../data/profileChanges';
+import { TRADES, tradeCash, type Trade } from '../../data/trades';
 import { TRANCHES } from '../../data/tranches';
 import type { Thresholds } from '../../data/thresholds';
 import { inRange, type Range } from '../period';
 import { isKycIncomplete, isAmlIncomplete } from './investors';
 
-export type ActivityTag = 'Deposit' | 'Subscription' | 'Withdrawal' | 'Payout' | 'Onboarding' | 'Profile update' | 'Pending' | 'Failed';
-export type ActivityTab = 'all' | 'subscriptions' | 'deposits' | 'profile';
+export type ActivityTag = 'Deposit' | 'Subscription' | 'Withdrawal' | 'Payout' | 'Trade' | 'Onboarding' | 'Profile update' | 'Pending' | 'Failed';
+export type ActivityTab = 'all' | 'subscriptions' | 'deposits' | 'withdrawals' | 'trading' | 'redemptions' | 'profile';
 
 export interface ActivityEvent {
   id: string;
@@ -59,10 +61,18 @@ export function allActivity(): ActivityEvent[] {
       const text = t.status === 'Failed' ? 'Deposit failed' : t.status === 'Pending' ? 'Deposit pending' : manual ? 'Deposit credited by back office' : 'Deposit received';
       add({ id: t.id, investorId: t.investorId, tag: t.status === 'Failed' ? 'Failed' : t.status === 'Pending' ? 'Pending' : 'Deposit', text, amount: t.amount, date: t.date, flag: t.status === 'Failed', tab: 'deposits' });
     } else if (t.type === 'Withdrawal') {
-      add({ id: t.id, investorId: t.investorId, tag: 'Withdrawal', text: 'Withdrawal completed', amount: t.amount, date: t.date, flag: false, tab: 'all' });
+      add({ id: t.id, investorId: t.investorId, tag: 'Withdrawal', text: t.status === 'Completed' ? 'Withdrawal completed' : `Withdrawal ${t.status.toLowerCase()}`, amount: t.amount, date: t.date, flag: false, tab: 'withdrawals' });
     } else {
-      add({ id: t.id, investorId: t.investorId, tag: 'Payout', text: 'Maturity payout', amount: t.amount, date: t.date, flag: false, tab: 'all' });
+      add({ id: t.id, investorId: t.investorId, tag: 'Payout', text: 'Redeemed at maturity', amount: t.amount, date: t.date, flag: false, tab: 'redemptions' });
     }
+  }
+  const flagged = flaggedTradeIds();
+  for (const t of TRADES) {
+    if (t.date > AS_OF) continue;
+    const name = trancheName.get(t.trancheId) ?? t.trancheId;
+    const f = flagged.has(t.id);
+    add({ id: `${t.id}-s`, investorId: t.sellerId, tag: 'Trade', text: `Sold · ${t.trancheId} ${name}${f ? ' · flagged' : ''}`, amount: tradeCash(t), date: t.date, flag: f, tab: 'trading' });
+    add({ id: `${t.id}-b`, investorId: t.buyerId, tag: 'Trade', text: `Bought · ${t.trancheId} ${name}${f ? ' · flagged' : ''}`, amount: tradeCash(t), date: t.date, flag: f, tab: 'trading' });
   }
   for (const c of PROFILE_CHANGES) {
     add({ id: c.id, investorId: c.investorId, tag: 'Profile update', text: c.summary, amount: null, date: c.date, time: c.time, flag: c.status === 'Pending review', tab: 'profile' });
@@ -77,8 +87,39 @@ export function activityIn(r: Range, tab: ActivityTab = 'all'): ActivityEvent[] 
 
 // ---- Priority exceptions ------------------------------------------------------------------
 
+export type AlertGroup = 'surveillance' | 'amlkyc' | 'payments';
+export const ALERT_GROUPS: { key: 'all' | AlertGroup; label: string }[] = [
+  { key: 'all', label: 'All' }, { key: 'surveillance', label: 'Surveillance' }, { key: 'amlkyc', label: 'AML / KYC' }, { key: 'payments', label: 'Payments' },
+];
+
+const SURVEILLANCE_DAYS = 30;
+/** Unusual price: more than 8% away from the previous trade in the same tranche. */
+export const PRICE_MOVE_LIMIT = 0.08;
+
+/** Trades in the surveillance window whose price moved more than the limit vs the previous trade in that tranche. */
+export function priceMoveTrades(): Trade[] {
+  const since = addDays(AS_OF, -SURVEILLANCE_DAYS);
+  const sorted = [...TRADES].filter((t) => t.date <= AS_OF).sort((a, b) => a.date.localeCompare(b.date));
+  return sorted.filter((t, i) => {
+    if (t.date < since) return false;
+    const prev = sorted.slice(0, i).reverse().find((p) => p.trancheId === t.trancheId);
+    return !!prev && Math.abs(t.pricePct - prev.pricePct) / prev.pricePct > PRICE_MOVE_LIMIT;
+  });
+}
+
+/** Trades in the surveillance window between two accounts in the same linked group. */
+export function linkedTrades(): Trade[] {
+  const since = addDays(AS_OF, -SURVEILLANCE_DAYS);
+  return TRADES.filter((t) => t.date >= since && t.date <= AS_OF && LINKED_GROUPS.some((g) => g.ids.includes(t.buyerId) && g.ids.includes(t.sellerId)));
+}
+
+function flaggedTradeIds(): Set<string> {
+  return new Set([...priceMoveTrades(), ...linkedTrades()].map((t) => t.id));
+}
+
 export interface InvestorException {
-  key: 'failed' | 'large' | 'roundtrip' | 'bank' | 'stalls' | 'aml' | 'review';
+  key: 'price' | 'linked' | 'failed' | 'large' | 'roundtrip' | 'bank' | 'stalls' | 'aml' | 'review';
+  group: AlertGroup;
   title: string;
   rule: string;
   severity: 'Critical' | 'High' | 'Medium' | 'Review';
@@ -130,16 +171,21 @@ export function investorExceptions(th: Thresholds): InvestorException[] {
   ]);
   const uniq = (xs: { investorId: string }[]) => [...new Set(xs.map((x) => x.investorId))];
 
+  const sides = (ts: Trade[]) => [...new Set(ts.flatMap((t) => [t.sellerId, t.buyerId]))];
+  const price = priceMoveTrades();
+  const linked = linkedTrades();
   return [
+    { key: 'price', group: 'surveillance', title: 'Unusual price move', rule: `Trade priced more than ${Math.round(PRICE_MOVE_LIMIT * 100)}% from the previous trade, last 30 days.`, severity: 'High', ids: sides(price), count: price.length },
+    { key: 'linked', group: 'surveillance', title: 'Linked accounts trading together', rule: 'Buyer and seller share a device or bank account, last 30 days.', severity: 'High', ids: sides(linked), count: linked.length },
     {
-      key: 'failed', title: 'Failed top-ups', rule: 'Failed in the last 30 days. Retry or contact the investor.',
+      key: 'failed', group: 'payments', title: 'Failed top-ups', rule: 'Failed in the last 30 days. Retry or contact the investor.',
       severity: failed.some((t) => t.amount >= th.highValueTopUp) ? 'Critical' : 'High', ids: uniq(failed), count: failed.length,
     },
-    { key: 'large', title: 'Large deposit vs profile', rule: 'RM 200k+ and 3x the usual top-up, last 30 days.', severity: 'High', ids: uniq(large), count: large.length },
-    { key: 'roundtrip', title: 'Deposit then quick withdrawal', rule: 'Withdrawn within 7 days without investing.', severity: 'High', ids: uniq(roundtrip), count: roundtrip.length },
-    { key: 'bank', title: 'Recent bank-account change', rule: 'Verify before the next withdrawal.', severity: 'High', ids: uniq(bank), count: bank.length },
-    { key: 'stalls', title: 'Onboarding stalls', rule: 'Stuck at KYC for 7+ days.', severity: 'Medium', ids: stalls.map((i) => i.id), count: stalls.length },
-    { key: 'aml', title: 'AML aging', rule: 'AML or approval pending 7+ days.', severity: 'Medium', ids: aml.map((i) => i.id), count: aml.length },
-    { key: 'review', title: 'Accounts under review', rule: 'Funding check or ID re-check in progress.', severity: 'Review', ids: [...review], count: review.size },
+    { key: 'large', group: 'surveillance', title: 'Large deposit vs profile', rule: 'RM 200k+ and 3x the usual top-up, last 30 days.', severity: 'High', ids: uniq(large), count: large.length },
+    { key: 'roundtrip', group: 'surveillance', title: 'Deposit then quick withdrawal', rule: 'Withdrawn within 7 days without investing.', severity: 'High', ids: uniq(roundtrip), count: roundtrip.length },
+    { key: 'bank', group: 'amlkyc', title: 'Recent bank-account change', rule: 'Verify before the next withdrawal.', severity: 'High', ids: uniq(bank), count: bank.length },
+    { key: 'stalls', group: 'amlkyc', title: 'Onboarding stalls', rule: 'Stuck at KYC for 7+ days.', severity: 'Medium', ids: stalls.map((i) => i.id), count: stalls.length },
+    { key: 'aml', group: 'amlkyc', title: 'AML aging', rule: 'AML or approval pending 7+ days.', severity: 'Medium', ids: aml.map((i) => i.id), count: aml.length },
+    { key: 'review', group: 'amlkyc', title: 'Accounts under review', rule: 'Funding check or ID re-check in progress.', severity: 'Review', ids: [...review], count: review.size },
   ];
 }

@@ -1,7 +1,7 @@
-import { AlertTriangle, ArrowRight, ChevronRight, CreditCard, Download, Layers, Target, UserRoundCog, Users, UsersRound } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CreditCard, Download, Layers, Target, UserRoundCog, Users, UsersRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { HBars } from '../components/charts/Charts';
-import { Funnel } from '../components/charts/Funnel';
+import { DropoffWaterfall } from '../components/charts/DropoffWaterfall';
 import { StatusBadge } from '../components/ui/Badge';
 import { ACTIVITY_TABS, ActivityRow } from '../components/ui/ActivityRow';
 import { deltaAbs, deltaPct } from '../components/ui/KpiCard';
@@ -10,15 +10,16 @@ import { HeroKpi, Panel } from '../components/ui/Showcase';
 import { AS_OF, TREND_MONTHS, addDays, monthEnd, monthKey } from '../data/asOf';
 import { INVESTORS, TRANSACTIONS } from '../data/investors';
 import { int, pct, rm, rmShort } from '../lib/format';
-import { activityIn, investorExceptions, type ActivityTab, type InvestorException } from '../lib/selectors/activity';
+import { ALERT_GROUPS, activityIn, investorExceptions, type ActivityTab, type AlertGroup, type InvestorException } from '../lib/selectors/activity';
 import { compareDate } from '../lib/selectors/common';
-import { FUNNEL_STAGES, bands, verifiedInvestors, funnel, investorActivity, isKycIncomplete, isAmlIncomplete } from '../lib/selectors/investors';
+import { bands, verifiedInvestors, funnel, investorActivity, isKycIncomplete, isAmlIncomplete } from '../lib/selectors/investors';
 import { useApp } from '../state/AppState';
 import { monthlyRevenue, periodFinance, trendSeries } from '../lib/selectors/finance';
 import { monthsIn } from '../lib/period';
 import { InvestorTable } from './InvestorTable';
 import { RiskProfileCard } from './RiskProfile';
 import { SubscriptionProgressSection } from './OperationsSections';
+import { UpcomingPaymentsPanel } from './UpcomingPayments';
 import { csv, download } from '../lib/csv';
 import { allActivity } from '../lib/selectors/activity';
 
@@ -39,6 +40,7 @@ export function InvestorsPage() {
   };
   const [cohort, setCohort] = useState<'period' | 'all'>('period');
   const [tab, setTab] = useState<ActivityTab>('all');
+  const [alertTab, setAlertTab] = useState<'all' | AlertGroup>('all');
 
   const at = period.end < AS_OF ? period.end : AS_OF;
   const cmp = compareDate(period);
@@ -69,6 +71,8 @@ export function InvestorsPage() {
   const bandRows = bands(bandCfg, AS_OF, addDays(AS_OF, -30));
   const feed = activityIn(period, tab).slice(0, 7);
   const exceptions = investorExceptions(thresholds);
+  const shownAlerts = exceptions.filter((x) => alertTab === 'all' || x.group === alertTab);
+  const reached = fun[fun.length - 1].count;
   const exportActivity = () => download(`kldx-investor-activity-${period.start}-to-${period.end}.csv`, csv([
     ['Date', 'Time', 'Investor ID', 'Type', 'What happened', 'Amount (RM)', 'Needs review'],
     ...allActivity().filter((e) => e.date >= period.start && e.date <= period.end && (tab === 'all' || e.tab === tab))
@@ -102,12 +106,18 @@ export function InvestorsPage() {
           <RiskProfileCard onFilter={showList} onOpen={(id) => openDrawer({ kind: 'investor', id })} />
         </div>
         <div className="min-w-0 2xl:col-span-5">
-          <Panel icon={Target} title="Onboarding funnel" scope={cohort === 'period' ? 'period' : 'snapshot'} info="Status as at the reporting date. KYC then AML. Click a bar to list investors who stopped there."
+          <Panel icon={Target} title="Onboarding funnel" scope={cohort === 'period' ? 'period' : 'snapshot'} info="Where investors stop between registering and holding a subscription (including secondary-market buys). KYC then AML. True scale. Click a red step to list the investors who stopped there."
             actions={<Tabs label="Funnel cohort" value={cohort} onChange={setCohort} tabs={[{ key: 'period', label: 'Registered in period' }, { key: 'all', label: 'All investors' }]} />}>
             <div className="px-6 pb-5">
-              {fun[0].count
-                ? <Funnel stages={fun} selected={null} onSelect={(s) => s && showList(`funnel:${FUNNEL_STAGES.indexOf(s as (typeof FUNNEL_STAGES)[number])}:${cohort}`)} />
-                : <EmptyState title="No registrations in this period" body="Switch to All investors." />}
+              {fun[0].count ? (
+                <>
+                  <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink-2" data-testid="funnel-headline">
+                    <span className="num font-display text-[22px] font-semibold text-ink">{reached} of {fun[0].count}</span> now hold a subscription
+                    <span className="font-semibold text-crit">· {fun[0].count - reached} stopped</span>
+                  </p>
+                  <DropoffWaterfall stages={fun} onStop={(k) => showList(`funnel:${k}:${cohort}`)} />
+                </>
+              ) : <EmptyState title="No registrations in this period" body="Switch to All investors." />}
             </div>
           </Panel>
         </div>
@@ -144,13 +154,14 @@ export function InvestorsPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 2xl:grid-cols-12">
-        <div className="min-w-0 2xl:col-span-7">
-          <Panel icon={Users} iconTile="violet" title="Recent investor activity" scope="period" info="Everything investors (or the back office) did in the selected period: onboarding steps, subscriptions, deposits, withdrawals and profile changes. Profile changes name the field only, never the value."
-            actions={<><Tabs label="Activity type" value={tab} onChange={setTab} tabs={ACTIVITY_TABS} /><IconDownload label="Download activity CSV" onClick={exportActivity} /></>}>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2 xl:col-span-1">
+          <Panel icon={Users} iconTile="violet" title="Recent investor activity" scope="period" info="Everything investors (or the back office) did in the selected period: onboarding steps, subscriptions, deposits, withdrawals, secondary trades, redemptions and profile changes. Profile changes name the field only, never the value."
+            actions={<IconDownload label="Download activity CSV" onClick={exportActivity} />}>
+            <div className="px-6 pb-2"><Tabs label="Activity type" value={tab} onChange={setTab} tabs={ACTIVITY_TABS} dense /></div>
             <div className="flex flex-1 flex-col">
               <div className="mx-3 divide-y divide-line">
-                {feed.length ? feed.map((e) => <ActivityRow key={e.id} e={e} onOpen={() => openDrawer({ kind: 'investor', id: e.investorId })} />)
+                {feed.length ? feed.map((e) => <ActivityRow compact key={e.id} e={e} onOpen={() => openDrawer({ kind: 'investor', id: e.investorId })} />)
                   : <EmptyState title="No activity of this type" body="Try another tab or period." />}
               </div>
               <div className="mt-auto px-6 pb-4 pt-2">
@@ -161,27 +172,39 @@ export function InvestorsPage() {
             </div>
           </Panel>
         </div>
-        <div className="min-w-0 2xl:col-span-5">
-          <Panel icon={AlertTriangle} iconTile="red" title="Account alerts" scope="snapshot" info="Account-behaviour signals and onboarding issues that need follow-up, most urgent first. Rules are illustrative prototype thresholds."
-            actions={<><IconDownload label="Download alerts CSV" onClick={exportAlerts} /><Button size="sm" variant="ghost" className="font-semibold text-accent" onClick={() => showList('exception:all')}>View all alerts <ArrowRight size={14} aria-hidden /></Button></>}>
-            <ol className="px-4 pb-3">
-              {exceptions.map((x, i) => (
-                <li key={x.key}>
-                  <button onClick={() => showList(`exception:${x.key}`)} disabled={!x.count}
-                    className={`flex w-full items-center gap-3 rounded-lg px-2 py-3.5 text-left hover:bg-sunken/70 disabled:opacity-50 ${i ? 'border-t border-line' : ''}`}>
-                    <span className="num grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sunken text-[14px] font-semibold">{i + 1}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[14px] font-semibold">{x.title}</span>
-                      <span className="block text-[12px] text-ink-3">{x.rule}</span>
-                    </span>
-                    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${SEV[x.severity]}`}>{x.severity}</span>
-                    <span className="num w-16 shrink-0 text-right text-[13px] text-ink-2">{x.count} item{x.count === 1 ? '' : 's'}</span>
-                    <ChevronRight size={15} className="shrink-0 text-ink-3" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ol>
+        <div className="min-w-0">
+          <Panel icon={AlertTriangle} iconTile="red" title="Account alerts" scope="snapshot" info="Surveillance (trading and money-movement patterns), AML / KYC follow-ups and payment failures, most urgent first. Rules are illustrative prototype thresholds."
+            actions={<IconDownload label="Download alerts CSV" onClick={exportAlerts} />}>
+            <div className="px-6 pb-2"><Tabs label="Alert type" value={alertTab} onChange={setAlertTab} tabs={ALERT_GROUPS} dense /></div>
+            <div className="flex flex-1 flex-col px-4 pb-2">
+              <table className="w-full text-[13px]">
+                <caption className="sr-only">Account alerts</caption>
+                <thead><tr className="bg-sunken text-[11.5px] text-ink-2">
+                  <th scope="col" className="rounded-l-md py-1.5 pl-2 text-left font-semibold">Alert</th>
+                  <th scope="col" className="py-1.5 text-left font-semibold">Severity</th>
+                  <th scope="col" className="rounded-r-md py-1.5 pr-2 text-right font-semibold">Items</th>
+                </tr></thead>
+                <tbody>
+                  {shownAlerts.map((x) => (
+                    <tr key={x.key} onClick={x.count ? () => showList(`exception:${x.key}`) : undefined} title={x.rule}
+                      className={`border-b border-line/60 last:border-0 ${x.count ? 'cursor-pointer hover:bg-sunken/60' : 'opacity-50'}`}>
+                      <th scope="row" className="py-2.5 pl-2 pr-2 text-left font-semibold">
+                        {x.count ? <button className="text-left" onClick={(e) => { e.stopPropagation(); showList(`exception:${x.key}`); }}>{x.title}</button> : x.title}
+                      </th>
+                      <td className="py-2.5"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${SEV[x.severity]}`}>{x.severity}</span></td>
+                      <td className="num py-2.5 pr-2 text-right">{x.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="mt-auto pt-2">
+                <Button size="sm" variant="ghost" className="font-semibold text-accent" onClick={() => showList('exception:all')}>View all alerts <ArrowRight size={14} aria-hidden /></Button>
+              </div>
+            </div>
           </Panel>
+        </div>
+        <div className="min-w-0">
+          <UpcomingPaymentsPanel />
         </div>
       </div>
 

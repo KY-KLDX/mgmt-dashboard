@@ -12,9 +12,9 @@ import { LATEST_CLOSED_PNL_MONTH } from '../data/pnl';
 import { TRANCHE_STAGES } from '../data/types';
 import { dateShort, monthLabel, monthLong, pct, rm, rmAxis, rmShort, signed } from '../lib/format';
 import { allTrancheStats, closedPnl, issuerShort, periodFinance, pnlView, trendSeries, type PnlView, type TrancheStats } from '../lib/selectors/finance';
-import { FEE_GROUPS, addMonths, dueIn, feeInvoices, feesByMonth, feesByTranche, feesIn, invoiceState, stepState, workflow, type Entry, type StepState } from '../lib/selectors/fees';
+import { FEE_GROUPS, addMonths, feeInvoices, feesByMonth, feesByTranche, feesIn, invoiceState, stepState, workflow, type Entry } from '../lib/selectors/fees';
 import { FinanceTables, type InvRecords } from './FinanceTables';
-import { allocationTracker } from '../lib/selectors/operations';
+import { allocationTracker, upcomingPayments } from '../lib/selectors/operations';
 import { useApp } from '../state/AppState';
 
 const REPORTED_ADJUST: Record<string, number> = { '2026-09': -6_750 };
@@ -54,12 +54,12 @@ export function FinancePage() {
   const revenueCmp = period.compare ? feesIn(thresholds, period.compare.start, period.compare.end) : null;
   const months = useMemo(() => feesByMonth(thresholds, TREND_MONTHS), [thresholds]);
 
-  // Payments due to investors in the next 30 days (issuer or payout step still open).
-  const due = [...flows.values()].map((f) => f.next).filter((n): n is StepState => !!n && (n.step.kind === 'issuer' || n.step.kind === 'investors') && dueIn(n.step.due) <= 30);
-  const dueAmt = due.reduce((a, n) => a + (n.step.amount ?? 0), 0);
-  const dueIn_ = due.reduce((a, n) => a + (n.step.kind === 'issuer' ? n.received : n.step.amount ?? 0), 0);
-  const short = due.filter((n) => n.step.kind === 'issuer' && n.received < (n.step.amount ?? 0));
-  const shortAmt = short.reduce((a, n) => a + (n.step.amount ?? 0) - n.received, 0);
+  // Payments due to investors in the next 30 days (same selector as Investor Operations' Upcoming payments).
+  const due = upcomingPayments(thresholds, 30, records);
+  const dueAmt = due.reduce((a, n) => a + n.amount, 0);
+  const dueIn_ = due.reduce((a, n) => a + n.received, 0);
+  const short = due.filter((n) => !n.issuerDone);
+  const shortAmt = short.reduce((a, n) => a + n.amount - n.received, 0);
   const dueDelta: KpiDelta = short.length
     ? { text: `${short.length} shortfall · RM ${Math.round(shortAmt / 1000)}k`, direction: 'down', good: false }
     : { text: `${pct(dueAmt ? dueIn_ / dueAmt : 1, 0)} issuer funds in`, direction: 'flat', good: null };

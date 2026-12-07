@@ -58,3 +58,21 @@ export const PNL: PnlMonth[] = ROWS.map(([month, personnel, marketing, technolog
 
 /** Latest month for which month-end P&L has been closed. */
 export const LATEST_CLOSED_PNL_MONTH = '2026-09';
+
+/**
+ * Revenue budget for the months after the last P&L row (synthetic, budget only): the trend continues at
+ * +RM 5,000 a month on the distribution-only basis, then the same all-fee scaling. Kept out of PNL so the
+ * P&L table and its closed-month logic are unchanged.
+ */
+const FUTURE_BUDGET: [string, number][] = [['2026-11', 140_000], ['2026-12', 145_000]];
+
+/** Financial-year months (January to December 2026). */
+export const FY_MONTHS = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`);
+
+/** All-fee revenue budget for a month: the P&L budget where it exists, otherwise the synthetic extension. */
+export function revenueBudget(month: string): number {
+  const p = PNL.find((r) => r.month === month);
+  if (p) return p.budget.revenue;
+  const f = FUTURE_BUDGET.find(([m]) => m === month);
+  return f ? allFeeBudget(f[1]) : 0;
+}

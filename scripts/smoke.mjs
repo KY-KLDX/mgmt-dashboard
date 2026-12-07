@@ -47,7 +47,7 @@ check('No demo settings button', (await p.getByRole('button', { name: /Demo sett
 // Investors page: activity feed and exceptions
 await nav(/Investor Operations/); await p.waitForTimeout(300);
 check('Investors page shows activity feed', await p.getByText('Recent investor activity').isVisible());
-await p.getByRole('tab', { name: 'Profile updates' }).click(); await p.waitForTimeout(150);
+await p.getByRole('tab', { name: 'Profile', exact: true }).click(); await p.waitForTimeout(150);
 check('Profile updates name the field only', await p.evaluate(() => document.body.innerText.includes('Updated investor classification') && !document.body.innerText.includes('→ Sophisticated')));
 check('Account alerts card replaces Priority exceptions', await p.getByText('Account alerts').first().isVisible());
 await p.getByRole('button', { name: /need manual review/ }).click(); await p.waitForTimeout(500);
@@ -126,6 +126,42 @@ await sched.getByLabel('Total received').fill('3895000'); await sched.getByLabel
 check('Schedule: recording the receipt moves the next action to paying investors', /Pay investors P2/.test(await mer.innerText()));
 await pos.getByRole('button', { name: 'Undo last change' }).click(); await p.waitForTimeout(250);
 check('Schedule: Undo restores the shortfall', /Chase issuer: RM 584,250 short on P2/.test(await mer.innerText()));
+
+// Phase 2: waterfall funnel, trading activity, alert tabs, upcoming payments, Issuers investors, Overview revenue
+await nav(/Investor Operations/); await p.waitForTimeout(400);
+await p.getByRole('tab', { name: 'All investors' }).click(); await p.waitForTimeout(200);
+check('Funnel: waterfall headline counts who stopped', /\d+ of 58 now hold a subscription · \d+ stopped/.test((await p.getByTestId('funnel-headline').innerText()).replace(/\s+/g, ' ')));
+await p.locator('[role=button][aria-label*="List investors"]').first().click(); await p.waitForTimeout(500);
+check('Funnel: clicking a red step lists who stopped there', /Stopped at/.test(await p.locator('#investor-table').innerText()));
+await p.getByRole('tab', { name: 'Trading', exact: true }).click(); await p.waitForTimeout(150);
+{ const t = await p.locator('section', { hasText: 'Recent investor activity' }).first().innerText(); check('Activity: Trading tab shows Bought and Sold lines', /Bought · TR-/.test(t) && /Sold · TR-/.test(t)); }
+check('Activity tabs carry no counts', (await p.getByRole('tablist', { name: 'Activity type' }).innerText()).replace(/\s+/g, ' ').trim() === 'All Subscriptions Deposits Withdrawals Trading Redemptions Profile');
+await p.getByRole('tab', { name: 'Surveillance' }).click(); await p.waitForTimeout(150);
+{ const t = await p.locator('section', { hasText: 'Account alerts' }).first().innerText(); check('Alerts: Surveillance tab shows trading alerts only', /Unusual price move/.test(t) && /Linked accounts trading together/.test(t) && !/AML aging/.test(t)); }
+const pay = p.locator('section', { has: p.locator('h2', { hasText: 'Upcoming payments' }) });
+check('Upcoming payments sits in the alerts row at 30 days by default', /2 due/.test(await pay.getByTestId('payments-summary').innerText()) && /TR-2602/.test(await pay.innerText()));
+await pay.getByRole('tab', { name: '7 days' }).click(); await p.waitForTimeout(150);
+check('Upcoming payments: 7-day filter shows the empty state', /Nothing due in the next 7 days/.test(await pay.innerText()));
+await pay.getByRole('tab', { name: '90 days' }).click(); await p.waitForTimeout(150);
+check('Upcoming payments: 90-day filter adds later payments', /4 due/.test(await pay.getByTestId('payments-summary').innerText()));
+await nav(/Issuers/); await p.waitForTimeout(400);
+check('Issuers: Investor AUM and on-pace panels', await p.getByRole('heading', { name: 'Investor AUM' }).isVisible() && /needs RM [\d.]+k\/day/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Live tranches' }) }).innerText()));
+const who = p.locator('section', { has: p.locator('h2', { hasText: 'Who invests' }) });
+const w1 = await who.innerText();
+await who.getByRole('tab', { name: 'By investors' }).click(); await p.waitForTimeout(150);
+check('Issuers: Who invests has issuer rows with a waffle per tranche and toggles by investors', /Meranti Hartanah Development/.test(w1) && (await who.locator('[role=img]').count()) >= 15 && (await who.innerText()) !== w1);
+check('Issuers: Who invests shows no investor IDs', !/INV-\d{4}/.test(await who.innerText()));
+await nav(/Executive Overview/); await p.waitForTimeout(400);
+check('Overview: revenue vs target with year-to-date progress', /of RM [\d.]+m target this year/.test(await p.getByTestId('ytd-line').innerText()) && /forecast \d+%/.test(await p.getByTestId('ytd-line').innerText()));
+const prod = p.locator('section', { has: p.locator('h2', { hasText: 'By product' }) });
+const pr1 = await prod.innerText();
+await prod.getByRole('tab', { name: 'In circulation' }).click(); await p.waitForTimeout(150);
+check('Overview: By product toggles revenue / in circulation', /Investment note/.test(pr1) && /in circulation/.test(await prod.innerText()) && (await prod.innerText()) !== pr1);
+{
+  const m = await b.newPage({ viewport: { width: 390, height: 844 } });
+  for (const pg of ['investors', 'issuers', 'finance']) { await m.goto(`${BASE}#/${pg}`); await m.waitForTimeout(800); check(`Phone: no sideways overflow on ${pg}`, await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
+  await m.close();
+}
 
 // Notifications and governance close flow
 const attention = async () => Number((await p.getByRole('button', { name: /Notifications:/ }).getAttribute('aria-label')).match(/\d+/)[0]);

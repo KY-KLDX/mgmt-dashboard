@@ -19,8 +19,8 @@ Other scripts:
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run build` | Production build to `dist/` |
 | `npm run build:single` | Single self-contained HTML file in `dist-single/` (for sharing) |
-| `npm run verify:data` | 74 reconciliation checks on the synthetic dataset |
-| `npm run smoke` | 44 browser checks (including a phone-width check): header search, period control, Overview → Investor Operations hand-off, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
+| `npm run verify:data` | 97 reconciliation checks on the synthetic dataset |
+| `npm run smoke` | 60 browser checks (including phone-width checks): header search, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
 
 No backend, database, login, API key or external service is required. Fonts load from Google Fonts. If they are unavailable, the app falls back to system fonts.
 
@@ -32,7 +32,7 @@ React 18 · TypeScript (strict) · Vite · Tailwind CSS · Recharts · lucide-re
 
 Each page shows at most four KPI cards. Supporting detail sits behind the (i) icon on each card.
 
-1. **Executive Overview**: three headline cards (Total subscriptions, Revenue from all fee types, Active investors) with sparklines, **Subscription progress** as an executive summary rather than a table: one bar per live tranche with a verdict (Oversubscribed / On pace / Close call / At risk) and a straight-line *expected at close* estimate, plus a one-line note of upcoming tranches. Closed tranches are not shown here. Hovering shows more detail; clicking opens the tranche in Investor Operations' full table (no drawer). The estimate is raised + average daily pace × days left; it flatters tranches that had an early rush, so it is labelled as an estimate, an investor snapshot donut (active / approved but not invested / not yet verified), the next three issuer milestones, and the top three priority decisions.
+1. **Executive Overview**: three headline cards (Total subscriptions, Revenue from all fee types, Active investors) with sparklines, **Subscription progress** as an executive summary rather than a table: one bar per live tranche with a verdict (Oversubscribed / On pace / Close call / At risk) and a straight-line *expected at close* estimate, plus a one-line note of upcoming tranches. Closed tranches are not shown here. Hovering shows more detail; clicking opens the tranche in Investor Operations' full table (no drawer). The estimate is raised + average daily pace × days left; it flatters tranches that had an early rush, so it is labelled as an estimate, an investor snapshot donut (active / approved but not invested / not yet verified), the next three issuer milestones, and the top three priority decisions. A **Revenue vs target** panel (monthly revenue against the P&L budget, with a year-to-date bar, target tick and straight-line forecast) and a **By product** donut (revenue or tokens in circulation) sit under the headline cards.
 2. **Finance** (the money view):
    - Headline cards: Total subscriptions · Revenue (all fee types) · Success rate · Due to investors in 30 days (with any issuer shortfall).
    - **Tranche pipeline** as chevrons with tranche names; hover a name for its details, click a stage to filter the table.
@@ -42,13 +42,13 @@ Each page shows at most four KPI cards. Supporting detail sits behind the (i) ic
    - **Company P&L**: upload box (not connected), month detail with reported revenue against the all-fee calculation, and a 12-month trend.
 3. **Investor Operations**:
    - Headline cards: Total subscriptions and **Active investors** (fully verified: KYC and AML done, account approved), as on the Overview; Onboarding incomplete; Failed deposits.
-   - **Risk rating** (watchlist-based, not risk tolerance): Pending (AML screening not finished), Low, Medium, High, with high-risk investors awaiting review. Onboarding funnel (KYC then AML) and value bands.
-   - Recent activity (deposits are one type; profile changes name the field only, never the value) and **Account alerts**, each with a CSV download.
+   - **Risk rating** (watchlist-based, not risk tolerance): Pending (AML screening not finished), Low, Medium, High, with high-risk investors awaiting review. Onboarding is shown as a **drop-off waterfall** (Registered → onboarding → KYC → AML → approval → deposit → invest → holding): each red bar is the people who stopped at that step, and clicking it lists them. Value bands.
+   - One row of three panels: **Recent activity** (tabs All, Subscriptions, Deposits, Withdrawals, Trading, Redemptions, Profile; profile changes name the field only, never the value), **Account alerts** (tabs Surveillance, AML / KYC, Payments) and **Upcoming payments** (7 / 30 / 60 / 90 days, overdue pinned on top, with the issuer's funding status). Activity and alerts have a CSV download.
    - **Subscription progress**: one table with Product, opens/closes relative to today, target, raised, subscribers, progress and **After close** (cap allocation → mint → allocate → notify investors → profit payments → redeemed). Filters: Current, Upcoming, Active (closed, not yet fully paid out).
    - **All investors** (IDs only): sorted by what needs a manual check first, with a Notes column, filters by tranche and subscription status, and a CSV download.
    - Panel titles carry a small tag: a calendar and the date range when the period selector changes them, or a clock and "as at" when they show the latest position. Investor information is always the latest snapshot.
    - Period dates are typed and shown day first (dd/mm/yyyy), whatever the browser's locale.
-4. **Issuers**: 30/60/90-day timeline and obligations table.
+4. **Issuers**: **Investor AUM** (RM 1m or more vs below, with band bars), **Live tranches: on pace?** (needed vs actual daily pace), **Who invests** (one row per issuer, a small waffle per tranche by investor class, by amount or by investors; counts only, no IDs), then the 30/60/90-day timeline and obligations table.
 5. **Technology**: incidents, top five risks with a linked risk matrix, resilience measures.
 6. **Governance**: My Actions, CEO & SMT, Board, Policies & applications, All.
 
@@ -61,7 +61,8 @@ Synthetic data is marked once, by the badge in the top bar. Definitions and cave
 - Fixed reporting date: **23 Oct 2026, 08:30 MYT** (`asOf.ts`). Financial year: January to December.
 - `tranches.ts`: 18 tranches. The applicable KLDX fee rate is stored on each tranche.
 - `investors.ts`: deterministic generator (seeded PRNG) for 58 investors, their subscriptions and wallet transactions. Tranche totals are *built from* subscription records, so every figure reconciles.
-- `pnl.ts`: company-level operating cost lines and budget. **P&L revenue is not stored.** The Finance P&L uses all fees earned in the month. The synthetic revenue budget was scaled to the all-fee level (about 2× the original distribution-only budget). Costs are never allocated to tranches, so no tranche profit is shown.
+- `pnl.ts`: company-level operating cost lines and budget. **P&L revenue is not stored.** The Finance P&L uses all fees earned in the month. The synthetic revenue budget was scaled to the all-fee level (about 2× the original distribution-only budget). `FUTURE_BUDGET` extends the budget to Nov–Dec 2026 for the full-year revenue target; it is synthetic. Costs are never allocated to tranches, so no tranche profit is shown.
+- `trades.ts`: 24 synthetic secondary-market trades (Jul–Oct 2026) between investor IDs; `linkedAccounts.ts`: two groups of linked investor IDs (shared device, shared bank account). Holdings = allocated subscriptions + bought − sold; trades net to zero per tranche. Surveillance alerts are derived from these.
 - `allocations.ts`: hand-written post-close workflow (confirm, mint, allocate, release).
 - `lib/selectors/fees.ts`: fee model from the KLDX Fees & Charges schedule (standard fees) and the payment schedule. Assumptions to confirm with Finance:
   - profit is paid half-yearly from the issue date, with principal and the final period's profit at maturity;
@@ -78,7 +79,7 @@ Key rules:
 
 - Distribution fee = successful (allocated) subscription × tranche fee rate. Pending, rejected and cancelled requests never count. **Revenue** on the Overview and Finance counts every fee type, not only the distribution fee.
 - Open questions: whether recording a release should move a tranche from Closed to Issued, and saving/sharing recorded payments (next step; it needs the dashboard shared with named people rather than anyone with the link).
-- A current active investor holds at least one allocated subscription in a tranche that has closed and not matured.
+- A current holder holds tokens (allocations ± trades) in at least one tranche that has closed and not matured.
 - Verification runs KYC, then AML screening. AML Incomplete counts records that have passed KYC, so a record is never counted under both.
 - Products: investment notes (most tranches), bonds / sukuk, equity and funds. Secondary trading is trading of these, not a product. The synthetic non-note tranches reuse the note cash-flow model (profit and maturity), which is a simplification.
 

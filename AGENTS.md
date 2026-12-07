@@ -15,8 +15,8 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm ci` | Install |
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
-| `npm run verify:data` | 74 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 44 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run verify:data` | 97 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 60 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
@@ -67,6 +67,13 @@ These follow the KLDX Fees & Charges schedule, using standard fees.
 - **Deducted at source:** the distribution and service fees. Other fees are invoiced on 30-day terms.
 - **Not modelled:** small transaction fees (refund, transfer, trading). The subscription fee is waived.
 - **P&L revenue budget:** scaled to the all-fee level, about 2× the original budget (`src/data/pnl.ts`).
+
+## Phase 2 additions (synthetic data model)
+- **Secondary trading:** `src/data/trades.ts` (24 trades, Jul–Oct 2026) and `src/data/linkedAccounts.ts` (2 linked-account groups, IDs only).
+- **Holdings** = allocated subscriptions + bought − sold (`src/lib/selectors/holdings.ts`). Trades net to zero per tranche, so tranche totals, fees and revenue don't move; current holders, value bands and AUM split do.
+- **Surveillance alerts** are derived from the trades (price move > 8% vs the previous trade in that tranche; linked accounts trading with each other), never hand-written.
+- **Upcoming payments** (Investor Operations) and Finance's "due in 30 days" KPI share one selector, `upcomingPayments` in `operations.ts`.
+- **Revenue target:** the P&L revenue budget, extended to Nov–Dec 2026 by `FUTURE_BUDGET` in `src/data/pnl.ts` (synthetic).
 
 ## Open items / likely next steps
 - **Persist recorded payments and share them** with named editors, plus an audit log. This needs a store or backend, and access control.

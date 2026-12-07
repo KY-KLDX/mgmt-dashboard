@@ -4,6 +4,8 @@ import { TRANCHES } from '../../data/tranches';
 import type { Bands } from '../../data/thresholds';
 import type { Investor, Subscription, Transaction } from '../../data/types';
 import { inRange, type Range } from '../period';
+import { TRADES } from '../../data/trades';
+import { holdingOf, tradeCashNet } from './holdings';
 
 const trancheMap = new Map(TRANCHES.map((t) => [t.id, t]));
 
@@ -41,7 +43,10 @@ export function investorMetrics(inv: Investor, at = AS_OF): InvestorMetrics {
   const subs = SUBSCRIPTIONS.filter((s) => s.investorId === inv.id && s.requestedOn <= at);
   const txns = TRANSACTIONS.filter((t) => t.investorId === inv.id && t.date <= at);
   const allocated = subs.filter((s) => s.status === 'Allocated' && trancheMap.get(s.trancheId)!.closeDate <= at);
-  const current = allocated.filter((s) => isCurrentAt(s, at));
+  // Current holdings: allocations plus secondary trades, on tranches that have closed and not matured.
+  const held = new Set([...allocated.map((s) => s.trancheId), ...TRADES.filter((t) => t.date <= at && (t.buyerId === inv.id || t.sellerId === inv.id)).map((t) => t.trancheId)]);
+  const currentHoldings = [...held].filter((id) => { const t = trancheMap.get(id)!; return t.closeDate <= at && t.maturityDate > at; })
+    .map((id) => holdingOf(inv.id, id, at)).filter((h) => h > 0);
   const pending = subs.filter((s) => s.status === 'Pending' || (s.status === 'Allocated' && trancheMap.get(s.trancheId)!.closeDate > at));
   const sumT = (f: (t: Transaction) => boolean) => txns.filter(f).reduce((a, t) => a + t.amount, 0);
   const deposits = sumT((t) => t.type === 'Top-up' && t.status === 'Successful');
@@ -53,8 +58,8 @@ export function investorMetrics(inv: Investor, at = AS_OF): InvestorMetrics {
   const pendingAmt = pending.reduce((a, s) => a + s.amount, 0);
   const m: InvestorMetrics = {
     inv,
-    current: current.reduce((a, s) => a + s.amount, 0),
-    currentCount: current.length,
+    current: currentHoldings.reduce((a, h) => a + h, 0),
+    currentCount: currentHoldings.length,
     lifetimeAllocated,
     pending: pendingAmt,
     deposits,
@@ -63,7 +68,7 @@ export function investorMetrics(inv: Investor, at = AS_OF): InvestorMetrics {
     maturityReturns,
     failedTopUps: failed.length,
     failedTopUpAmount: failed.reduce((a, t) => a + t.amount, 0),
-    wallet: deposits + maturityReturns - lifetimeAllocated - pendingAmt - withdrawals,
+    wallet: deposits + maturityReturns - lifetimeAllocated - pendingAmt - withdrawals + tradeCashNet(inv.id, at),
     lastSubscription: subs.filter((s) => s.status === 'Allocated' || s.status === 'Pending').reduce<string | null>((a, s) => (!a || s.requestedOn > a ? s.requestedOn : a), null),
     subs: SUBSCRIPTIONS.filter((s) => s.investorId === inv.id),
     txns: TRANSACTIONS.filter((t) => t.investorId === inv.id),
@@ -99,8 +104,13 @@ function firstDepositOn(i: Investor): string | null {
   return t?.date ?? null;
 }
 
+/** First date the investor held a current position: an allocation at close, or a secondary-market purchase. */
 function firstCurrentOn(i: Investor): string | null {
-  const dates = SUBSCRIPTIONS.filter((s) => s.investorId === i.id && isCurrentAt(s, AS_OF)).map((s) => trancheMap.get(s.trancheId)!.closeDate);
+  if (!investorMetrics(i).currentCount) return null;
+  const dates = [
+    ...SUBSCRIPTIONS.filter((s) => s.investorId === i.id && isCurrentAt(s, AS_OF)).map((s) => trancheMap.get(s.trancheId)!.closeDate),
+    ...TRADES.filter((t) => t.buyerId === i.id && t.date <= AS_OF && trancheMap.get(t.trancheId)!.maturityDate > AS_OF).map((t) => t.date),
+  ];
   return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null;
 }
 

@@ -1,0 +1,10 @@
+import { DEFAULT_THRESHOLDS as th } from '../../src/data/thresholds';
+import { allTrancheStats } from '../../src/lib/selectors/finance';
+import { workflow, stepState, dueIn } from '../../src/lib/selectors/fees';
+import { allocationTracker, upcomingPayments } from '../../src/lib/selectors/operations';
+const rel = new Map(allocationTracker().map((r) => [r.tranche.id, r.releasedOn]));
+const due = allTrancheStats(th).map((s) => workflow(s, rel.get(s.tranche.id) ?? null).map((x) => stepState(x)).find((x) => !x.done)).filter((n): n is any => !!n && (n.step.kind === 'issuer' || n.step.kind === 'investors') && dueIn(n.step.due) <= 30);
+console.log('old', due.length, due.reduce((a, n) => a + n.step.amount, 0), due.reduce((a, n) => a + (n.step.kind === 'issuer' ? n.received : n.step.amount), 0));
+const u = upcomingPayments(th, 30);
+console.log('new', u.length, u.reduce((a, n) => a + n.amount, 0), u.reduce((a, n) => a + n.received, 0));
+console.log(upcomingPayments(th, 90).map((r) => `${r.due} ${r.days} ${r.trancheId} ${r.type} ${r.amount} ${r.received} ${r.status}`).join('\n'));
