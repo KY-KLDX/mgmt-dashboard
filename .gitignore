@@ -3,3 +3,4 @@ dist
 *.tsbuildinfo
 .screenshots
 dist-single
+scripts/.tmp/
