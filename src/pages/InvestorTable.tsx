@@ -1,4 +1,4 @@
-import { Download, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
 import { DataTable, type Column } from '../components/ui/DataTable';
@@ -7,7 +7,8 @@ import { Panel } from '../components/ui/Showcase';
 import { daysFromAsOf } from '../data/asOf';
 import { riskProfileFor, type RiskLevel3 } from '../data/riskProfiles';
 import { TRANCHES } from '../data/tranches';
-import { csv, download } from '../lib/csv';
+import { ExportMenu } from '../components/ui/ExportMenu';
+import type { ExportTable } from '../lib/export';
 import { date, relative, rm } from '../lib/format';
 import { manualCheck, urgencyKey } from '../lib/selectors/checks';
 import { resolveInvestorList } from '../lib/selectors/investorLists';
@@ -28,7 +29,7 @@ const verification = (m: InvestorMetrics) => (isKycIncomplete(m.inv) || !m.inv.k
  * the period selector does not change it.
  */
 export function InvestorTable({ listKey, onClearList }: { listKey: string; onClearList: () => void }) {
-  const { thresholds, bands: bandCfg, period, openDrawer, toast } = useApp();
+  const { thresholds, bands: bandCfg, period, openDrawer } = useApp();
   const [tab, setTab] = useState<Tab>('urgency');
   const [q, setQ] = useState('');
   const [band, setBand] = useState('');
@@ -86,11 +87,11 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
     }, sort: (m) => urgencyKey(m, thresholds) },
   ];
 
-  const exportCsv = () => download('kldx-investors.csv', csv([
+  const exportInvestors = (): ExportTable => ({ name: 'kldx-investors', title: 'All investors', header:
     ['Investor ID', 'Type', 'Classification', 'Current subscriptions (RM)', 'Lifetime deposits (RM)', 'Wallet (RM)', 'Last activity', 'Verification', 'Risk rating', 'Notes'],
-    ...rows.map((m) => [m.inv.id, m.inv.type, m.inv.classification, m.current, m.deposits, m.wallet, m.inv.lastActivity,
-      verification(m) === 'done' ? 'Verified' : `${verification(m).toUpperCase()} pending`, riskProfileFor(m.inv.id).level, manualCheck(m, thresholds).note]),
-  ]), toast);
+    rows: rows.map((m) => [m.inv.id, m.inv.type, m.inv.classification, m.current, m.deposits, m.wallet, m.inv.lastActivity,
+      verification(m) === 'done' ? 'Verified' : `${verification(m).toUpperCase()} pending`, riskProfileFor(m.inv.id).level === 'Pending' ? 'Pending review' : riskProfileFor(m.inv.id).level, manualCheck(m, thresholds).note]),
+  });
 
   return (
     <div id="investor-table" className="scroll-mt-40">
@@ -98,7 +99,7 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
         info="Every investor record, shown by ID only for privacy. Sorted by what needs a manual check first. Clicking a band, funnel stage, alert or headline card above filters this list."
         actions={<>
           <Tabs label="Sort investors" value={tab} onChange={setTab} tabs={[{ key: 'urgency', label: 'Needs checking' }, { key: 'current', label: 'By subscriptions' }, { key: 'deposits', label: 'By deposits' }, { key: 'wallet', label: 'By wallet' }]} />
-          <button onClick={exportCsv} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[12.5px] font-medium hover:bg-sunken"><Download size={14} aria-hidden />Download CSV</button>
+          <ExportMenu label="Download investors" note="All investors matching the filters" table={exportInvestors} />
         </>}>
         <div className="flex flex-wrap items-end gap-3 border-y border-line px-6 py-3">
           <SearchInput id="inv-q" value={q} onChange={setQ} placeholder="Investor ID, e.g. INV-1017" />

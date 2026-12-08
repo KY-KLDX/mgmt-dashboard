@@ -50,9 +50,29 @@ check('Investors page shows activity feed', await p.getByText('Recent investor a
 await p.getByRole('tab', { name: 'Profile', exact: true }).click(); await p.waitForTimeout(150);
 check('Profile updates name the field only', await p.evaluate(() => document.body.innerText.includes('Updated investor classification') && !document.body.innerText.includes('→ Sophisticated')));
 check('Account alerts card replaces Priority exceptions', await p.getByText('Account alerts').first().isVisible());
-await p.getByRole('button', { name: /need an enhanced review/ }).click(); await p.waitForTimeout(500);
+check('Risk card: no Awaiting review list', !(await p.locator('section', { hasText: 'Risk rating' }).first().innerText()).includes('Awaiting review'));
+await p.getByRole('button', { name: /^Pending review/ }).click(); await p.waitForTimeout(200);
+{ const t = await p.getByTestId('risk-popover').innerText(); check('Risk card: Pending review opens a popover with IDs and initials', /INV-\d{4} · [A-Z]{2,}/.test(t) && /Show all 10 in table/.test(t)); }
+await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+check('Risk popover closes on Escape', (await p.getByTestId('risk-popover').count()) === 0);
+await p.getByRole('button', { name: /need an enhanced review/ }).click(); await p.waitForTimeout(200);
+await p.getByTestId('risk-popover').getByRole('button', { name: /Show in table/ }).click(); await p.waitForTimeout(500);
 const riskText = await p.locator('#investor-table').innerText();
 check('Risk card "need review" filters the table to high-risk reviews', /High risk · awaiting review/.test(riskText) && /\b3 investors\b/.test(riskText), riskText.match(/\d+ investors/)?.[0] ?? '');
+{
+  const alerts = p.locator('section', { hasText: 'Account alerts' }).first();
+  check('Alerts list shows 6 per page', /1–6 of \d+/.test(await alerts.getByTestId('pager').innerText()) && (await alerts.locator('tbody tr').count()) === 6);
+  const act = p.locator('section', { hasText: 'Recent investor activity' }).first();
+  await p.getByRole('tab', { name: 'All', exact: true }).first().click(); await p.waitForTimeout(150);
+  check('Activity list shows 6 per page with a pager', /1–6 of \d+/.test(await act.getByTestId('pager').innerText()));
+  await act.getByRole('button', { name: 'Next page' }).click(); await p.waitForTimeout(100);
+  check('Activity pager moves to the next page', /7–12 of/.test(await act.getByTestId('pager').innerText()));
+  await act.getByRole('button', { name: 'Download activity' }).click(); await p.waitForTimeout(100);
+  const items = await p.getByRole('menuitem').allInnerTexts();
+  check('Download menu offers CSV, Excel and PDF', items.length === 3 && /CSV/.test(items[0]) && /Excel/.test(items[1]) && /PDF/.test(items[2]), items.join(' | '));
+  await p.keyboard.press('Escape');
+  for (let i = 0; i < 4 && !(await p.getByRole('button', { name: /Recent bank-account change/ }).count()); i++) { await alerts.getByRole('button', { name: 'Next page' }).click(); await p.waitForTimeout(100); }
+}
 await p.getByRole('button', { name: /Recent bank-account change/ }).click(); await p.waitForTimeout(500);
 const tableText = await p.locator('#investor-table').innerText();
 check('Alert row filters the investor table', /Recent bank-account change/.test(tableText) && /\b2 investors\b/.test(tableText), tableText.match(/\d+ investors/)?.[0] ?? '');
@@ -77,11 +97,25 @@ check('Clicking a tranche opens no drawer', (await p.locator('[role=dialog]').co
 check('…and lands on Investor Operations with the row highlighted', await p.locator(`#sp-${ovId}`).evaluate((el) => el.className.includes('bg-accent-soft')), ovId);
 const spText = await p.locator('#subscription-progress').innerText();
 check('Subscription progress: one table with Product and After close, no Gross requests or Daily pace', /Product/.test(spText) && /After close/.test(spText) && /Investment note/.test(spText) && !/Gross requests|Daily pace/i.test(spText) && !/Allocation & minting/i.test(await p.evaluate(() => document.body.innerText)));
-await p.locator('#subscription-progress').getByRole('tab', { name: /Upcoming/ }).click(); await p.waitForTimeout(150);
-check('Subscription progress: Upcoming filter shows only upcoming tranches', (await p.locator('#subscription-progress tbody tr[id^=sp-]').count()) === 1 && /in \d+ (days|weeks)/.test(await p.locator('#subscription-progress').innerText()));
+check('Subscription progress: product column uses coloured tags', (await p.locator('#subscription-progress [data-testid=product-tag]').count()) > 5);
+await p.getByTestId('groups-button').click();
+for (const g of [/^Current/, /^Active/]) await p.getByRole('menuitemcheckbox', { name: g }).click();
+await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+check('Subscription progress: hiding Current and Active leaves only upcoming tranches', (await p.locator('#subscription-progress tbody tr[id^=sp-]').count()) === 1 && /in \d+ (days|weeks)/.test(await p.locator('#subscription-progress').innerText()));
 const invHead = await p.locator('#investor-table thead').innerText();
+check('Subscription progress: hidden groups listed with Show', /Current · \d+ Show/.test(await p.getByTestId('hidden-groups').innerText()));
+for (const g of ['Current', 'Active']) await p.getByTestId('hidden-groups').getByRole('button', { name: new RegExp(`^${g}`) }).click();
+await p.locator('#subscription-progress thead').getByRole('button', { name: 'Target' }).click(); await p.waitForTimeout(150);
+{
+  const targets = await p.locator('#subscription-progress tbody tr[id^=sp-]').evaluateAll((rs) => rs.map((r) => r.children[0].closest('tr')).map((r) => Number(r.children[5].innerText.replace(/[^0-9]/g, ''))));
+  // Sorted within each group: the first row of the table is the largest Current target.
+  check('Subscription progress: header click sorts by Target, largest first', targets.length > 10 && targets[0] >= targets[1] && targets[1] >= targets[2], targets.slice(0, 3).join(','));
+}
+await p.locator('#sp-product').selectOption('Fund'); await p.waitForTimeout(100);
+check('Subscription progress: product filter', (await p.locator('#subscription-progress [data-testid=product-tag]').allInnerTexts()).every((t) => t === 'Fund'));
+await p.getByRole('button', { name: 'Reset', exact: true }).click();
 check('Investor table: no Account, Review or CTOS; has KYC → AML, Risk rating and Notes', !/Account|Review|CTOS/.test(invHead) && /KYC → AML/.test(invHead) && /Risk rating/.test(invHead) && /Notes/.test(invHead));
-check('Investor table: Download CSV and tranche filter present', await p.locator('#investor-table').getByRole('button', { name: 'Download CSV' }).isVisible() && await p.locator('#inv-tr').isVisible());
+check('Investor table: icon download (no CSV text) and tranche filter present', await p.locator('#investor-table').getByRole('button', { name: 'Download investors' }).isVisible() && !(await p.locator('#investor-table').innerText()).includes('Download CSV') && await p.locator('#inv-tr').isVisible());
 check('Investor table: first row needs an AML check (urgency sort)', /AML screening pending/.test(await p.locator('#investor-table tbody tr').first().innerText()));
 check('Panels say whether the period changes them', (await p.locator('[data-scope=period]').count()) >= 1 && (await p.locator('[data-scope=snapshot]').count()) >= 3);
 

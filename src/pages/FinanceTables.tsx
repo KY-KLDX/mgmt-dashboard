@@ -1,8 +1,9 @@
 // Finance tranche table: KLDX fees vs issuer pass-through vs pay-outs, due-date colours,
 // a plain 'next action', and a nested payment schedule recorded one line at a time.
 import { DateField } from '../components/ui/DateField';
-import { csv, download } from '../lib/csv';
-import { Check, ChevronDown, ChevronRight, Download, Pencil, RotateCcw, Wallet, X } from 'lucide-react';
+import { ExportMenu } from '../components/ui/ExportMenu';
+import type { ExportTable } from '../lib/export';
+import { Check, ChevronDown, ChevronRight, Pencil, RotateCcw, Wallet, X } from 'lucide-react';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
 import { SearchInput, Select, Tabs } from '../components/ui/Primitives';
@@ -228,7 +229,7 @@ export function FinanceTables({ stats, flows, records, setRecords, invRecords, s
 function Position({ stats, flows, inv, ed, stage, setStage }: {
   stats: TrancheStats[]; flows: Map<string, Flow>; inv: InvoiceState[]; ed: Editor; stage: string; setStage: (s: string) => void;
 }) {
-  const { thresholds, toast } = useApp();
+  const { thresholds } = useApp();
   const fees = feesByTranche(thresholds);
   const holds = new Set(allocationTracker().filter((r) => r.steps.mint === 'blocked').map((r) => r.tranche.id));
   const [view, setView] = useState<'current' | 'historical' | 'all'>('current');
@@ -250,10 +251,10 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
   const firstDue = (r: Row) => [...r.owed, ...r.issuerDue, ...r.payable].map((x) => x.due).sort()[0] ?? '9999';
   rows.sort((a, b) => a.action.p - b.action.p || firstDue(a).localeCompare(firstDue(b)));
   const sum = (f: (r: Row) => number) => rows.reduce((a, r) => a + f(r), 0);
-  const exportCsv = () => download('kldx-tranche-position.csv', csv([
+  const exportPosition = (): ExportTable => ({ name: 'kldx-tranche-position', title: 'Tranche position', header:
     ['Tranche', 'ID', 'Stage', 'Target', 'Subscribed / raised', 'KLDX fees earned', 'KLDX fees owed', 'Fees owed due', 'Issuer payment due', 'Issuer due date', 'Due to pay out', 'Pay-out date', 'Next action'],
-    ...rows.map((r) => { const o = [...r.owed].sort((a, b) => a.due.localeCompare(b.due))[0]; const i = r.issuerDue[0]; const p = r.payable[0]; return [r.s.tranche.name, r.s.tranche.id, r.s.tranche.stage, r.s.tranche.target, isLive(r.s) ? r.s.pending : r.s.successful, r.fees, r.owed.reduce((a, x) => a + x.amount, 0), o?.due ?? '', i?.amount ?? 0, i?.due ?? '', p?.amount ?? 0, p?.due ?? '', r.action.text]; }),
-  ]), toast);
+    rows: rows.map((r) => { const o = [...r.owed].sort((a, b) => a.due.localeCompare(b.due))[0]; const i = r.issuerDue[0]; const p = r.payable[0]; return [r.s.tranche.name, r.s.tranche.id, r.s.tranche.stage, r.s.tranche.target, isLive(r.s) ? r.s.pending : r.s.successful, r.fees, r.owed.reduce((a, x) => a + x.amount, 0), o?.due ?? '', i?.amount ?? 0, i?.due ?? '', p?.amount ?? 0, p?.due ?? '', r.action.text]; }),
+  });
 
   return (
     <>
@@ -263,7 +264,7 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
         <SearchInput id="pos-q" value={q} onChange={setQ} placeholder="Tranche, issuer or ID" />
         <Select id="pos-issuer" label="Issuer" value={issuer} onChange={setIssuer} options={[{ value: '', label: 'All issuers' }, ...ISSUERS.map((i) => ({ value: i.id, label: issuerShort(i.id) }))]} />
         <span className="ml-auto flex flex-wrap items-center gap-2">
-          <button onClick={exportCsv} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[12.5px] font-medium hover:bg-sunken"><Download size={14} aria-hidden />Export CSV</button>
+          <ExportMenu label="Download tranche position" note="All tranches matching the filters" table={exportPosition} />
         </span>
       </div>
       <div className="overflow-x-auto">

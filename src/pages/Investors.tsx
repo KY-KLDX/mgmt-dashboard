@@ -1,9 +1,9 @@
-import { AlertTriangle, ArrowRight, CreditCard, Download, Target, UserRoundCog, Users, UsersRound } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { AlertTriangle, ArrowRight, CreditCard, Target, UserRoundCog, Users, UsersRound } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { DropoffWaterfall } from '../components/charts/DropoffWaterfall';
 import { ACTIVITY_TABS, ActivityRow } from '../components/ui/ActivityRow';
 import { deltaAbs, deltaPct } from '../components/ui/KpiCard';
-import { Button, EmptyState, Tabs } from '../components/ui/Primitives';
+import { Button, EmptyState, Pager, Tabs, usePaged } from '../components/ui/Primitives';
 import { HeroKpi, Panel } from '../components/ui/Showcase';
 import { AS_OF, TREND_MONTHS, monthEnd, monthKey } from '../data/asOf';
 import { INVESTORS, TRANSACTIONS } from '../data/investors';
@@ -18,8 +18,8 @@ import { InvestorTable } from './InvestorTable';
 import { RiskProfileCard } from './RiskProfile';
 import { SubscriptionProgressSection } from './OperationsSections';
 import { UpcomingPaymentsPanel } from './UpcomingPayments';
-import { csv, download } from '../lib/csv';
-import { allActivity } from '../lib/selectors/activity';
+import { ExportMenu } from '../components/ui/ExportMenu';
+import { activityExport, alertsExport } from '../lib/selectors/exports';
 
 const SEV: Record<InvestorException['severity'], string> = {
   Critical: 'bg-crit-soft text-crit',
@@ -28,12 +28,14 @@ const SEV: Record<InvestorException['severity'], string> = {
   Review: 'bg-violet-soft text-violet',
 };
 
+const SPAN: Record<number, string> = { 3: 'xl:col-span-3', 4: 'xl:col-span-4', 5: 'xl:col-span-5', 6: 'xl:col-span-6', 7: 'xl:col-span-7', 8: 'xl:col-span-8', 12: 'xl:col-span-12' };
+
 const incompleteAt = (at: string) => INVESTORS.filter((i) => isKycIncomplete(i, at) || isAmlIncomplete(i, at)).length;
 
 export function InvestorsPage() {
-  const { period, openDrawer, thresholds, params, setParams, toast } = useApp();
+  const { period, openDrawer, thresholds, params, setParams } = useApp();
   const showList = (key: string) => {
-    setParams({ list: key });
+    setParams(params.layout ? { list: key, layout: params.layout } : { list: key });
     window.setTimeout(() => document.getElementById('investor-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   };
   const [cohort, setCohort] = useState<'period' | 'all'>('all');
@@ -65,23 +67,14 @@ export function InvestorsPage() {
   }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fun = useMemo(() => funnel(cohort === 'all' ? null : period), [cohort, period]);
-  const feed = activityIn(period, tab).slice(0, 10);
+  const feed = usePaged(activityIn(period, tab), 6, `${tab}|${period.start}|${period.end}`);
   const exceptions = investorExceptions(thresholds);
   const SEV_RANK = { Critical: 0, High: 1, Medium: 2, Review: 3 } as const;
   // Most urgent first: severity, then the number of items.
   const shownAlerts = exceptions.filter((x) => alertTab === 'all' || x.group === alertTab)
     .sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.count - a.count);
+  const alertPage = usePaged(shownAlerts, 6, alertTab);
   const reached = fun[fun.length - 1].count;
-  const exportActivity = () => download(`kldx-investor-activity-${period.start}-to-${period.end}.csv`, csv([
-    ['Date', 'Time', 'Investor ID', 'Type', 'What happened', 'Amount (RM)', 'Needs review'],
-    ...allActivity().filter((e) => e.date >= period.start && e.date <= period.end && (tab === 'all' || e.tab === tab))
-      .map((e) => [e.date, e.time, e.investorId, e.tag, e.text, e.amount ?? '', e.flag ? 'Yes' : '']),
-  ]), toast);
-  const exportAlerts = () => download('kldx-account-alerts.csv', csv([
-    ['Alert', 'Rule', 'Severity', 'Investor ID'],
-    ...exceptions.flatMap((x) => x.ids.map((id) => [x.title, x.rule, x.severity, id])),
-  ]), toast);
-
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
@@ -100,14 +93,10 @@ export function InvestorsPage() {
           onClick={() => showList('exception:failed')} />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-12">
-        <div className="min-w-0 xl:col-span-4">
-          <UpcomingPaymentsPanel />
-        </div>
-        <div className="min-w-0 xl:col-span-3">
-          <RiskProfileCard compact onFilter={showList} onOpen={(id) => openDrawer({ kind: 'investor', id })} />
-        </div>
-        <div className="min-w-0 lg:col-span-2 xl:col-span-5">
+      {(() => {
+        const payments = <UpcomingPaymentsPanel />;
+        const risk = (wide: boolean) => <RiskProfileCard compact={!wide} onFilter={showList} onOpen={(id) => openDrawer({ kind: 'investor', id })} />;
+        const funnelPanel = (
           <Panel icon={Target} title="Onboarding funnel" scope={cohort === 'period' ? 'period' : 'snapshot'} info="Where investors stop between registering and holding tokens now. Steps are sequential: Email verified, then KYC, then AML, approval, first deposit, first investment (an allocation or a secondary-market buy; a top-up alone doesn't count), and still holding tokens today. True scale. Click a red step to list the investors who stopped there."
             actions={<Tabs label="Funnel cohort" value={cohort} onChange={setCohort} tabs={[{ key: 'all', label: 'All investors' }, { key: 'period', label: 'Registered in period' }]} />}>
             <div className="px-6 pb-5">
@@ -122,70 +111,79 @@ export function InvestorsPage() {
               ) : <EmptyState title="No registrations in this period" body="Switch to All investors." />}
             </div>
           </Panel>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="min-w-0">
+        );
+        const activityPanel = (
           <Panel icon={Users} iconTile="violet" title="Recent investor activity" scope="period" info="Everything investors (or the back office) did in the selected period: onboarding steps, subscriptions, deposits, withdrawals, secondary trades, redemptions and profile changes. Profile changes name the field only, never the value."
-            actions={<IconDownload label="Download activity CSV" onClick={exportActivity} />}>
+            actions={<ExportMenu label="Download activity" note="All rows in this tab and period" table={() => activityExport(period, tab)} />}>
             <div className="px-6 pb-2"><Tabs label="Activity type" value={tab} onChange={setTab} tabs={ACTIVITY_TABS} dense /></div>
             <div className="flex flex-1 flex-col">
               <div className="mx-3 divide-y divide-line">
-                {feed.length ? feed.map((e) => <ActivityRow compact key={e.id} e={e} onOpen={() => openDrawer({ kind: 'investor', id: e.investorId })} />)
+                {feed.total ? feed.rows.map((e) => <ActivityRow compact key={e.id} e={e} onOpen={() => openDrawer({ kind: 'investor', id: e.investorId })} />)
                   : <EmptyState title="No activity of this type" body="Try another tab or period." />}
               </div>
-              <div className="mt-auto px-6 pb-4 pt-2">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 px-6 pb-4 pt-2">
                 <Button size="sm" variant="ghost" className="-ml-3 font-semibold text-accent" onClick={() => openDrawer({ kind: 'investorList', id: 'activity:all' })}>
                   View all activity <ArrowRight size={14} aria-hidden />
                 </Button>
+                <Pager label="Activity pages" {...feed} />
               </div>
             </div>
           </Panel>
-        </div>
-        <div className="min-w-0">
+        );
+        const alertsPanel = (ruleCol: boolean) => (
           <Panel icon={AlertTriangle} iconTile="red" title="Account alerts" scope="snapshot" info="Anomalies (things the platform should have blocked, or account-takeover patterns), surveillance (trading and money-movement patterns), AML / KYC follow-ups and payment failures, most urgent first. Rules are illustrative prototype thresholds."
-            actions={<IconDownload label="Download alerts CSV" onClick={exportAlerts} />}>
+            actions={<ExportMenu label="Download alerts" note="All alerts in this tab, one row per investor" table={() => alertsExport(thresholds, alertTab)} />}>
             <div className="px-6 pb-2"><Tabs label="Alert type" value={alertTab} onChange={setAlertTab} tabs={ALERT_GROUPS} dense /></div>
             <div className="flex flex-1 flex-col px-4 pb-2">
               <table className="w-full text-[13px]">
                 <caption className="sr-only">Account alerts</caption>
                 <thead><tr className="bg-sunken text-[11.5px] text-ink-2">
                   <th scope="col" className="rounded-l-md py-1.5 pl-2 text-left font-semibold">Alert</th>
-                  <th scope="col" className="hidden py-1.5 pr-3 text-left font-semibold sm:table-cell">Rule</th>
+                  {ruleCol && <th scope="col" className="hidden py-1.5 pr-3 text-left font-semibold sm:table-cell">Rule</th>}
                   <th scope="col" className="py-1.5 text-left font-semibold">Severity</th>
                   <th scope="col" className="rounded-r-md py-1.5 pr-2 text-right font-semibold">Items</th>
                 </tr></thead>
                 <tbody>
-                  {shownAlerts.map((x) => (
+                  {alertPage.rows.map((x) => (
                     <tr key={x.key} onClick={x.count ? () => showList(`exception:${x.key}`) : undefined} title={x.rule}
                       className={`border-b border-line/60 last:border-0 ${x.count ? 'cursor-pointer hover:bg-sunken/60' : 'opacity-50'}`}>
                       <th scope="row" className="py-2.5 pl-2 pr-2 text-left font-semibold">
                         {x.count ? <button className="text-left" onClick={(e) => { e.stopPropagation(); showList(`exception:${x.key}`); }}>{x.title}</button> : x.title}
                       </th>
-                      <td className="hidden py-2.5 pr-3 text-[12px] leading-snug text-ink-2 sm:table-cell">{x.rule}</td>
+                      {ruleCol && <td className="hidden py-2.5 pr-3 text-[12px] leading-snug text-ink-2 sm:table-cell">{x.rule}</td>}
                       <td className="py-2.5"><span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold ${SEV[x.severity]}`}>{x.severity}</span></td>
                       <td className="num py-2.5 pr-2 text-right">{x.count}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div className="mt-auto pt-2">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pb-2 pt-2">
                 <Button size="sm" variant="ghost" className="font-semibold text-accent" onClick={() => showList('exception:all')}>View all alerts <ArrowRight size={14} aria-hidden /></Button>
+                <Pager label="Alert pages" {...alertPage} />
               </div>
             </div>
           </Panel>
-        </div>
-      </div>
+        );
+        // Layout options for review (hidden ?layout=a|b|c|d). Default is the current layout until one is chosen.
+        const rows: Record<string, [ReactNode, number][][]> = {
+          a: [[[funnelPanel, 7], [activityPanel, 5]], [[payments, 5], [risk(true), 7]], [[alertsPanel(true), 12]]],
+          b: [[[funnelPanel, 5], [payments, 3], [risk(false), 4]], [[activityPanel, 6], [alertsPanel(true), 6]]],
+          c: [[[funnelPanel, 6], [activityPanel, 6]], [[payments, 3], [risk(false), 4], [alertsPanel(false), 5]]],
+          d: [[[funnelPanel, 8], [risk(false), 4]], [[activityPanel, 7], [payments, 5]], [[alertsPanel(true), 12]]],
+          current: [[[payments, 3], [risk(false), 4], [funnelPanel, 5]], [[activityPanel, 6], [alertsPanel(true), 6]]],
+        };
+        const layout = rows[params.layout ?? ''] ?? rows.current;
+        return layout.map((row, r) => (
+          <div key={r} className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-12" data-testid={`ops-row-${r}`}>
+            {row.map(([node, span], c) => (
+              <div key={c} className={`min-w-0 ${SPAN[span]} ${row.length === 3 && c === row.length - 1 ? 'lg:col-span-2' : ''} ${row.length === 1 ? 'lg:col-span-2' : ''}`}>{node}</div>
+            ))}
+          </div>
+        ));
+      })()}
 
       <SubscriptionProgressSection focus={params.tranche ?? ''} />
       <InvestorTable listKey={params.list ?? ''} onClearList={() => setParams({})} />
     </div>
-  );
-}
-function IconDownload({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} aria-label={label} title={label}
-      className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-surface text-ink-2 hover:bg-sunken hover:text-ink"><Download size={15} aria-hidden /></button>
   );
 }

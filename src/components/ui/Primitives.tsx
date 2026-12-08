@@ -1,4 +1,4 @@
-import { AlertCircle, Info, RefreshCw, SearchX, X } from 'lucide-react';
+import { AlertCircle, ChevronLeft, ChevronRight, Info, RefreshCw, SearchX, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 export function Card({ title, subtitle, actions, children, className = '', bodyClass = 'p-5', id }: {
@@ -207,5 +207,28 @@ export function SectionTitle({ children, aside }: { children: ReactNode; aside?:
       <h3 className="eyebrow">{children}</h3>
       {aside}
     </div>
+  );
+}
+
+/** Page through a list: keeps the page in range and resets it when `resetKey` changes. */
+export function usePaged<T>(items: T[], size: number, resetKey: string) {
+  const [state, setState] = useState({ page: 0, key: resetKey });
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const page = state.key === resetKey ? Math.min(state.page, pages - 1) : 0;
+  const setPage = (p: number) => setState({ page: Math.max(0, Math.min(pages - 1, p)), key: resetKey });
+  return { page, pages, setPage, rows: items.slice(page * size, page * size + size), total: items.length, size };
+}
+
+export function Pager({ page, pages, setPage, total, size, label }: { page: number; pages: number; setPage: (p: number) => void; total: number; size: number; label: string }) {
+  if (total <= size) return null;
+  const from = page * size + 1;
+  const to = Math.min(total, from + size - 1);
+  const btn = 'inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-ink-2 hover:bg-sunken hover:text-ink disabled:pointer-events-none disabled:opacity-40';
+  return (
+    <nav aria-label={label} className="flex items-center gap-2 text-[12.5px] text-ink-2" data-testid="pager">
+      <span className="num" aria-live="polite">{from}–{to} of {total}</span>
+      <button type="button" className={btn} onClick={() => setPage(page - 1)} disabled={page === 0} aria-label="Previous page"><ChevronLeft size={15} aria-hidden /></button>
+      <button type="button" className={btn} onClick={() => setPage(page + 1)} disabled={page >= pages - 1} aria-label="Next page"><ChevronRight size={15} aria-hidden /></button>
+    </nav>
   );
 }

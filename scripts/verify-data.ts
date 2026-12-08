@@ -28,6 +28,8 @@ import { LINKED_GROUPS } from '../src/data/linkedAccounts';
 import { holdingOf, holdersOf } from '../src/lib/selectors/holdings';
 import { anomalies, linkedTrades, priceMoveTrades } from '../src/lib/selectors/activity';
 import { sharesOf, upcomingPayments, whoInvests } from '../src/lib/selectors/operations';
+import { alertsExport, activityExport } from '../src/lib/selectors/exports';
+import { toXlsx, toPdf, exportBytes } from '../src/lib/export';
 import { FEE_GROUPS, circulationByProduct, feesByMonth, revenueByProduct } from '../src/lib/selectors/fees';
 
 const th = DEFAULT_THRESHOLDS;
@@ -236,5 +238,14 @@ const trendAll = feesByMonth(th, TREND_MONTHS);
 check('Finance product filter: Σ products = all products, every month and fee type', trendAll.every((row, i) => (['total', ...FEE_GROUPS.map((g) => g.key)] as string[]).every((k) => Math.abs(PRODUCTS.reduce((a, p) => a + (feesByMonth(th, TREND_MONTHS, p)[i][k] as number), 0) - (row[k] as number)) < 1)));
 check('Finance target line uses the same monthly budget as the Overview', FY_MONTHS.every((m) => revenueBudget(m) > 0) && TREND_MONTHS.filter((m) => m >= '2026-01').every((m) => FY_MONTHS.includes(m)));
 
+// ---- Round 4: exports match the screen -------------------------------------------------------
+const alx = alertsExport(th, 'all');
+check('Alerts export: one row per alert per investor = Σ alert IDs', alx.rows.length === exAll.reduce((a, x) => a + x.ids.length, 0), `${alx.rows.length}`);
+const yr = buildPeriod('YTD');
+const acx = activityExport(yr, 'all');
+check('Activity export: rows = activity in period and tab', acx.rows.length === allActivity().filter((e) => e.date >= yr.start && e.date <= yr.end).length, `${acx.rows.length}`);
+check('Exports carry IDs and initials only (no names, emails or phones)', [alx, acx].every((t) => t.rows.every((r) => r.every((c) => typeof c !== 'string' || !/@|\+?\d{3}[- ]?\d{3,4}[- ]?\d{4}/.test(c)))));
+const xl = toXlsx(alx); const pdf = toPdf(acx);
+check('Excel and PDF writers produce valid headers', xl[0] === 0x50 && xl[1] === 0x4b && String.fromCharCode(...pdf.slice(0, 5)) === '%PDF-' && exportBytes(alx, 'csv').length > 0);
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);
