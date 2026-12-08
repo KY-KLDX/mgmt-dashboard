@@ -2,12 +2,12 @@
  * Reconciliation checks for the synthetic dataset. Run with `npm run verify:data`.
  * Each check mirrors a data-consistency rule from the prototype brief.
  */
-import { AS_OF } from '../src/data/asOf';
+import { AS_OF, TREND_MONTHS } from '../src/data/asOf';
 import { GOVERNANCE } from '../src/data/governance';
 import { PROFILE_CHANGES } from '../src/data/profileChanges';
 import { levelOf, riskProfileFor } from '../src/data/riskProfiles';
 import { allActivity, investorExceptions } from '../src/lib/selectors/activity';
-import { INVESTORS, SUBSCRIPTIONS, TRANSACTIONS } from '../src/data/investors';
+import { INVESTORS, SUBSCRIPTIONS, TRANSACTIONS, UNDER_REVIEW_SINCE } from '../src/data/investors';
 import { ISSUERS } from '../src/data/issuers';
 import { OBLIGATIONS } from '../src/data/obligations';
 import { CYBER_RISKS, INCIDENTS } from '../src/data/tech';
@@ -26,9 +26,9 @@ import { FY_MONTHS, PNL, revenueBudget } from '../src/data/pnl';
 import { TRADES, tradeCash } from '../src/data/trades';
 import { LINKED_GROUPS } from '../src/data/linkedAccounts';
 import { holdingOf, holdersOf } from '../src/lib/selectors/holdings';
-import { linkedTrades, priceMoveTrades } from '../src/lib/selectors/activity';
+import { anomalies, linkedTrades, priceMoveTrades } from '../src/lib/selectors/activity';
 import { sharesOf, upcomingPayments, whoInvests } from '../src/lib/selectors/operations';
-import { circulationByProduct, feesByMonth, revenueByProduct } from '../src/lib/selectors/fees';
+import { FEE_GROUPS, circulationByProduct, feesByMonth, revenueByProduct } from '../src/lib/selectors/fees';
 
 const th = DEFAULT_THRESHOLDS;
 let failures = 0;
@@ -73,7 +73,7 @@ check('Funds allocated = Σ band amounts', bands(DEFAULT_BANDS).reduce((a, b) =>
 check('Every band populated', bands(DEFAULT_BANDS).every((b) => b.count > 0), bands(DEFAULT_BANDS).map((b) => b.count).join('/'));
 check('Current allocations sum = Σ allocated in closed, unmatured tranches',
   active.reduce((a, m) => a + m.current, 0) === stats.filter((s) => ['Closed', 'Issued / Settled'].includes(s.tranche.stage)).reduce((a, s) => a + s.successful, 0));
-check('No negative wallet balances', metrics.every((m) => m.wallet >= 0), `min ${Math.min(...metrics.map((m) => m.wallet))}`);
+check('Only the planted overspend account has a negative wallet (INV-1095)', metrics.filter((m) => m.wallet < 0).map((m) => m.inv.id).join() === 'INV-1095', metrics.filter((m) => m.wallet < 0).map((m) => m.inv.id).join());
 check('Several KYC-incomplete records', INVESTORS.filter((i) => isKycIncomplete(i)).length >= 3);
 check('Several AML-incomplete records', INVESTORS.filter((i) => isAmlIncomplete(i)).length >= 3);
 check('Several failed top-ups', TRANSACTIONS.filter((t) => t.type === 'Top-up' && t.status === 'Failed').length >= 3);
@@ -190,13 +190,13 @@ check('Trade buyers are fully verified on the trade date; seller ≠ buyer', TRA
 check('A seller never sells more than they hold (at every trade date)', TRADES.every((t) => holdingOf(t.sellerId, t.trancheId, t.date) >= 0));
 check('No negative holding at the reporting date', INVESTORS.every((i) => TRANCHES.every((t) => holdingOf(i.id, t.id) >= 0)));
 check('Trades net to zero: Σ holdings = successful amount on every allocated tranche', allTrancheStats(th).filter((x) => ['Closed', 'Issued / Settled', 'Matured'].includes(x.tranche.stage)).every((x) => [...holdersOf(x.tranche.id).values()].reduce((a, b) => a + b, 0) === x.successful));
-check('Trade cash keeps every wallet at or above zero', allInvestorMetrics().every((m) => m.wallet >= 0), `${Math.min(...allInvestorMetrics().map((m) => Math.round(m.wallet)))}`);
+check('Every negative wallet is flagged as Spend exceeds wallet', allInvestorMetrics().filter((m) => m.wallet < 0).every((m) => anomalies().overspend.some((x) => x.investorId === m.inv.id)));
 check('Σ current holdings (all investors) = tokens in circulation', allInvestorMetrics().reduce((a, m) => a + m.current, 0) === circulationByProduct(th).reduce((a, p) => a + p.amount, 0));
 check('Trading activity: one Bought and one Sold line per trade', allActivity().filter((e) => e.tag === 'Trade').length === TRADES.filter((t) => t.date <= AS_OF).length * 2);
 const exAll = investorExceptions(th);
 check('Surveillance alerts derived from trades: price move and linked accounts', exAll.find((x) => x.key === 'price')!.count === priceMoveTrades().length && priceMoveTrades().length > 0 && exAll.find((x) => x.key === 'linked')!.count === linkedTrades().length && linkedTrades().length > 0);
 check('Linked-account alerts only name IDs in a linked group; every alert ID exists', linkedTrades().every((t) => LINKED_GROUPS.some((g) => g.ids.includes(t.buyerId) && g.ids.includes(t.sellerId))) && exAll.every((x) => x.ids.every((id) => invMap.has(id))));
-check('Every alert sits in one tab group', exAll.every((x) => ['surveillance', 'amlkyc', 'payments'].includes(x.group)));
+check('Every alert sits in one tab group', exAll.every((x) => ['anomalies', 'surveillance', 'amlkyc', 'payments'].includes(x.group)));
 const fun = funnel(null);
 check('Funnel waterfall: registered − Σ step losses = holding a subscription', fun[0].count - fun.slice(1).reduce((a, x, k) => a + (fun[k].count - x.count), 0) === fun[fun.length - 1].count);
 check('Funnel end = investors holding a current position', fun[fun.length - 1].count === activeInvestors().length, `${fun[fun.length - 1].count}`);
@@ -219,6 +219,22 @@ check('Revenue vs target: Σ monthly bars = year-to-date revenue', Math.abs(fyRo
 check('Full-year target = Σ 12 monthly budgets; P&L months use the P&L budget', FY_MONTHS.length === 12 && FY_MONTHS.every((m) => { const p = PNL.find((r) => r.month === m); return revenueBudget(m) > 0 && (!p || p.budget.revenue === revenueBudget(m)); }));
 check('By product: Σ product revenue = year-to-date revenue', Math.abs(revenueByProduct(th, '2026-01-01', AS_OF).reduce((a, p) => a + p.amount, 0) - ytdFees) < 1);
 check('Trade cash recorded at price × face', TRADES.every((t) => tradeCash(t) === Math.round(t.face * t.pricePct / 100)));
+
+// ---- Round 3: funnel steps, anomalies, Finance product filter and target ---------------------
+check('Funnel is sequential: every ID at a step also reached the step before', fun.every((x, k) => !k || x.ids.every((id) => fun[k - 1].ids.includes(id))));
+check('Funnel: Email verified ≤ Registered; Invested ≥ Holding now', fun[1].stage === 'Email verified' && fun[1].count <= fun[0].count && fun[6].stage === 'Invested' && fun[6].count >= fun[7].count, `${fun.map((x) => x.count).join('→')}`);
+check('Unverified money movements never count as funnel progress', anomalies().unverified.every((m) => !fun[5].ids.includes(m.investorId)));
+const an = anomalies();
+const has = (xs: { investorId: string; item: string }[], id: string, item: string) => xs.some((m) => m.investorId === id && m.item === item);
+check('Anomaly: money moved before verification finds INV-1157 and INV-1151', an.unverified.length === 2 && has(an.unverified, 'INV-1157', TRANSACTIONS.find((t) => t.investorId === 'INV-1157')!.id) && an.unverified.some((m) => m.investorId === 'INV-1151'));
+check('Anomaly: activity while under review is only by accounts under review, on or after the review date', an.restricted.length > 0 && an.restricted.every((m) => UNDER_REVIEW_SINCE[m.investorId] && m.date >= UNDER_REVIEW_SINCE[m.investorId]));
+check('Anomaly: spend exceeds wallet = TRD-025 by INV-1095', an.overspend.length === 1 && has(an.overspend, 'INV-1095', 'TRD-025-b'));
+check('Anomaly: withdrawal after bank change finds INV-1001 and INV-1007', ['INV-1001', 'INV-1007'].every((id) => an.bankWithdraw.some((m) => m.investorId === id)) && an.bankWithdraw.every((m) => m.kind === 'out'));
+check('Anomaly: dormant account spike finds INV-1085 only', an.dormant.length === 1 && an.dormant[0].investorId === 'INV-1085');
+check('Anomaly alert counts = rule matches', (['unverified', 'restricted', 'overspend', 'bankWithdraw', 'dormant'] as const).every((k) => exAll.find((x) => x.key === k)!.count === an[k].length));
+const trendAll = feesByMonth(th, TREND_MONTHS);
+check('Finance product filter: Σ products = all products, every month and fee type', trendAll.every((row, i) => (['total', ...FEE_GROUPS.map((g) => g.key)] as string[]).every((k) => Math.abs(PRODUCTS.reduce((a, p) => a + (feesByMonth(th, TREND_MONTHS, p)[i][k] as number), 0) - (row[k] as number)) < 1)));
+check('Finance target line uses the same monthly budget as the Overview', FY_MONTHS.every((m) => revenueBudget(m) > 0) && TREND_MONTHS.filter((m) => m >= '2026-01').every((m) => FY_MONTHS.includes(m)));
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

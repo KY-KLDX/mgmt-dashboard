@@ -91,17 +91,27 @@ export const onboardingAge = (i: Investor) => daysBetween(i.registeredOn, AS_OF)
 
 export const FUNNEL_STAGES = [
   'Registered',
-  'Onboarding Started',
-  'KYC Completed',
-  'AML Completed',
-  'Account Approved',
-  'Funds Deposited',
-  'Current Subscription',
+  'Email verified',
+  'KYC completed',
+  'AML completed',
+  'Account approved',
+  'Funds deposited',
+  'Invested',
+  'Holding now',
 ] as const;
 
 function firstDepositOn(i: Investor): string | null {
   const t = TRANSACTIONS.find((x) => x.investorId === i.id && x.type === 'Top-up' && x.status === 'Successful');
   return t?.date ?? null;
+}
+
+/** First date the investor ever owned tokens: an allocation at a close, or a secondary-market purchase. A top-up alone doesn't count. */
+function firstInvestedOn(i: Investor): string | null {
+  const dates = [
+    ...SUBSCRIPTIONS.filter((s) => s.investorId === i.id && s.status === 'Allocated' && trancheMap.get(s.trancheId)!.closeDate <= AS_OF).map((s) => trancheMap.get(s.trancheId)!.closeDate),
+    ...TRADES.filter((t) => t.buyerId === i.id && t.date <= AS_OF).map((t) => t.date),
+  ];
+  return dates.length ? dates.reduce((a, b) => (a < b ? a : b)) : null;
 }
 
 /** First date the investor held a current position: an allocation at close, or a secondary-market purchase. */
@@ -116,11 +126,12 @@ function firstCurrentOn(i: Investor): string | null {
 
 const stageDates = (i: Investor): (string | null)[] => [
   i.registeredOn,
-  i.onboardingStartedOn,
+  i.emailVerifiedOn,
   i.kycCompletedOn,
   i.amlCompletedOn,
   i.approvedOn,
   firstDepositOn(i),
+  firstInvestedOn(i),
   firstCurrentOn(i),
 ];
 
@@ -146,7 +157,9 @@ export interface FunnelStage {
 export function funnel(r: Range | null): FunnelStage[] {
   const cohort = INVESTORS.filter((i) => !r || inRange(i.registeredOn, r));
   const dates = cohort.map((i) => ({ i, d: stageDates(i) }));
-  const counts = FUNNEL_STAGES.map((_, k) => dates.filter((x) => x.d[k] !== null).map((x) => x.i.id));
+  // Sequential: a stage counts only when every earlier stage was reached too. Money moved by an unverified
+  // account is an anomaly (Account alerts), not progress through the funnel.
+  const counts = FUNNEL_STAGES.map((_, k) => dates.filter((x) => x.d.slice(0, k + 1).every((d) => d !== null)).map((x) => x.i.id));
   return FUNNEL_STAGES.map((stage, k) => {
     const count = counts[k].length;
     const next = counts[k + 1]?.length;

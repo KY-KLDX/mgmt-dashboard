@@ -6,7 +6,7 @@ import { INVESTORS } from './investors';
  * Compliance would own.
  */
 export type RiskFactor = 'PEP connection' | 'High-risk jurisdiction' | 'Source of funds unclear' | 'Complex ownership';
-/** Risk rating from watchlist screening. 'Pending' = AML screening not finished, so no rating yet. */
+/** Risk rating from watchlist screening. 'Pending' (shown as "Pending review") = compliance has not yet set the rating. */
 export type RiskLevel3 = 'Pending' | 'Low' | 'Medium' | 'High';
 
 export interface RiskProfile {

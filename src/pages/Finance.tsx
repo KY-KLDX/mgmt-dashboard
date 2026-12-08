@@ -1,15 +1,15 @@
 // Finance: subscriptions, revenue by fee type, tranche position with payment recording, company P&L.
 import { AlertTriangle, BarChart3, CalendarClock, ChevronRight, Coins, FileSpreadsheet, Target, Trophy, Upload, Users, Workflow } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { PnlTrend, TipBox } from '../components/charts/Charts';
 import { deltaAbs, deltaPct, type KpiDelta } from '../components/ui/KpiCard';
 import { InfoTip, Select, Tabs } from '../components/ui/Primitives';
 import { HeroKpi, Panel } from '../components/ui/Showcase';
 import { AS_OF, TREND_MONTHS } from '../data/asOf';
 
-import { LATEST_CLOSED_PNL_MONTH } from '../data/pnl';
-import { TRANCHE_STAGES } from '../data/types';
+import { LATEST_CLOSED_PNL_MONTH, revenueBudget } from '../data/pnl';
+import { PRODUCTS, TRANCHE_STAGES, type Product } from '../data/types';
 import { dateShort, monthLabel, monthLong, pct, rm, rmAxis, rmShort, signed } from '../lib/format';
 import { allTrancheStats, closedPnl, issuerShort, periodFinance, pnlView, trendSeries, type PnlView, type TrancheStats } from '../lib/selectors/finance';
 import { FEE_GROUPS, addMonths, feeInvoices, feesByMonth, feesByTranche, feesIn, invoiceState, stepState, workflow, type Entry } from '../lib/selectors/fees';
@@ -96,9 +96,19 @@ export function FinancePage() {
 
 // ---------- Performance analysis: revenue by fee type ---------------------------------------
 
-function FeePerformance({ months }: { months: Record<string, number | string>[] }) {
+const PRODUCT_TABS: { key: 'all' | Product; label: string }[] = [
+  { key: 'all', label: 'All products' },
+  ...PRODUCTS.map((p) => ({ key: p, label: p === 'Investment note' ? 'Investment notes' : p === 'Fund' ? 'Funds' : p })),
+];
+
+function FeePerformance({ months: allMonths }: { months: Record<string, number | string>[] }) {
+  const { thresholds } = useApp();
   const [mode, setMode] = useState<'amount' | 'share'>('amount');
-  const data = mode === 'amount' ? months : months.map((m) => {
+  const [product, setProduct] = useState<'all' | Product>('all');
+  const months = useMemo(() => (product === 'all' ? allMonths : feesByMonth(thresholds, TREND_MONTHS, product)), [product, allMonths, thresholds]);
+  // Target: the company P&L revenue budget. There is no budget per product, so it shows for all products only.
+  const showTarget = mode === 'amount' && product === 'all';
+  const data = mode === 'amount' ? months.map((m) => ({ ...m, budget: showTarget ? revenueBudget(m.month as string) || null : null })) : months.map((m) => {
     const t = (m.total as number) || 1;
     const r: Record<string, number | string> = { ...m };
     FEE_GROUPS.forEach((g) => (r[g.key] = ((m[g.key] as number) / t) * 100));
@@ -107,12 +117,20 @@ function FeePerformance({ months }: { months: Record<string, number | string>[] 
   const ytd = months.filter((m) => (m.month as string) >= '2026-01');
   const ytdTotal = ytd.reduce((a, m) => a + (m.total as number), 0);
   return (
-    <Panel icon={BarChart3} title="Revenue by fee type" scope="snapshot" info="Every fee earned each month, by type, from the KLDX Fees & Charges schedule (standard fees). Investor subscription fee is waived; deposit and withdrawal fees are absorbed by KLDX; small transaction fees (refund, transfer, trading) are not modelled."
+    <Panel icon={BarChart3} title="Revenue by fee type" scope="snapshot" info="Every fee earned each month, by type, from the KLDX Fees & Charges schedule (standard fees). The dashed line is the monthly revenue target (the company P&L budget); it shows for all products only, because there is no budget per product. Filter by product to see its fees. Investor subscription fee is waived; deposit and withdrawal fees are absorbed by KLDX; small transaction fees (refund, transfer, trading) are not modelled."
       actions={<Tabs label="Show" value={mode} onChange={setMode} tabs={[{ key: 'amount', label: 'Amount' }, { key: 'share', label: 'Share %' }]} />}>
       <div className="px-4 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 pb-2">
+          <div className="max-w-full overflow-x-auto"><Tabs label="Product" value={product} onChange={setProduct} tabs={PRODUCT_TABS} dense /></div>
+          <span className="text-[12px] text-ink-2" data-testid="fee-target-note">
+            {showTarget
+              ? <span className="inline-flex items-center gap-1.5"><span className="inline-block w-5 border-t-2 border-dashed border-ink" aria-hidden />Monthly revenue target (P&L budget)</span>
+              : product !== 'all' ? 'Budget is set for the company, not per product, so no target line.' : 'Target line shows in Amount view.'}
+          </span>
+        </div>
         <div className="h-[280px]">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={data} margin={{ top: 8, right: 8, left: 4, bottom: 0 }} barCategoryGap="22%">
+            <ComposedChart data={data} margin={{ top: 8, right: 8, left: 4, bottom: 0 }} barCategoryGap="22%">
               <CartesianGrid vertical={false} />
               <XAxis dataKey="month" tickFormatter={(m) => monthLabel(m)} tickLine={false} axisLine={false} tick={{ fontSize: 11 }} interval="preserveStartEnd" minTickGap={8} />
               <YAxis tickFormatter={mode === 'amount' ? rmAxis : (v) => `${v}%`} domain={mode === 'amount' ? [0, 'auto'] : [0, 100]} tickLine={false} axisLine={false} tick={{ fontSize: 11 }} width={mode === 'amount' ? 70 : 44} />
@@ -120,14 +138,15 @@ function FeePerformance({ months }: { months: Record<string, number | string>[] 
                 if (!active || !payload?.length) return null;
                 const m = months.find((x) => x.month === (payload[0].payload as { month: string }).month)!;
                 const t = m.total as number;
-                return <TipBox title={`${monthLong(m.month as string)} · ${rm(t)}`} rows={FEE_GROUPS.filter((g) => (m[g.key] as number) > 0).map((g) => ({
+                return <TipBox title={`${monthLong(m.month as string)} · ${rm(t)}`} rows={FEE_GROUPS.filter((g) => (m[g.key] as number) > 0).map((g): { label: string; value: string; color: string } => ({
                   label: g.label, value: `${rm(m[g.key] as number)} · ${pct((m[g.key] as number) / (t || 1), 0)}`, color: FEE_VAR[FEE_GROUPS.indexOf(g)],
-                }))} note={m.month === '2026-10' ? 'October to date' : undefined} />;
+                })).concat(showTarget && revenueBudget(m.month as string) ? [{ label: 'Target (P&L budget)', value: `${rm(revenueBudget(m.month as string))} · ${pct(t / revenueBudget(m.month as string), 0)} reached`, color: 'rgb(var(--ink))' }] : [])} note={m.month === '2026-10' ? 'October to date' : undefined} />;
               }} />
               {FEE_GROUPS.map((g, i) => (
                 <Bar key={g.key} dataKey={g.key} stackId="f" fill={FEE_VAR[i]} stroke="rgb(var(--surface))" strokeWidth={1.5} radius={i === FEE_GROUPS.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
               ))}
-            </BarChart>
+              {showTarget && <Line dataKey="budget" type="step" stroke="rgb(var(--ink))" strokeWidth={1.5} strokeDasharray="5 4" dot={false} activeDot={false} connectNulls isAnimationActive={false} name="Target" />}
+            </ComposedChart>
           </ResponsiveContainer>
         </div>
         <table className="mt-3 w-full text-[12.5px]">
@@ -142,11 +161,11 @@ function FeePerformance({ months }: { months: Record<string, number | string>[] 
                 <tr key={g.key} className="border-t border-line/60">
                   <th scope="row" className="py-1.5 text-left font-normal"><span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: FEE_VAR[i] }} />{g.label}<span className="hidden text-ink-3 lg:inline">· {g.note}</span></span></th>
                   <td className="num py-1.5 text-right">{rm(v)}</td>
-                  <td className="num w-16 py-1.5 text-right font-semibold">{pct(v / ytdTotal, 0)}</td>
+                  <td className="num w-16 py-1.5 text-right font-semibold">{pct(ytdTotal ? v / ytdTotal : 0, 0)}</td>
                 </tr>
               );
             })}
-            <tr className="border-t border-line font-semibold"><th scope="row" className="py-1.5 text-left">Total</th><td className="num py-1.5 text-right">{rm(ytdTotal)}</td><td className="num py-1.5 text-right">100%</td></tr>
+            <tr className="border-t border-line font-semibold"><th scope="row" className="py-1.5 text-left">Total{product !== 'all' ? ` · ${PRODUCT_TABS.find((p) => p.key === product)!.label}` : ''}</th><td className="num py-1.5 text-right" data-testid="fee-ytd-total">{rm(ytdTotal)}</td><td className="num py-1.5 text-right">100%</td></tr>
           </tbody>
         </table>
       </div>

@@ -67,8 +67,9 @@ export function feeEvents(th: Thresholds): FeeEvent[] {
   return ev;
 }
 
-export function feesByMonth(th: Thresholds, months: string[]) {
-  const ev = feeEvents(th);
+/** Fees earned per month by fee group. `product` limits it to tranches of that product type. */
+export function feesByMonth(th: Thresholds, months: string[], product?: Product) {
+  const ev = product ? feeEvents(th).filter((e) => trancheById(e.trancheId)?.instrument === product) : feeEvents(th);
   return months.map((m) => {
     const row: Record<string, number | string> = { month: m, total: 0 };
     FEE_GROUPS.forEach((g) => (row[g.key] = 0));

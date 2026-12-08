@@ -5,7 +5,8 @@ import type { ISODate } from './types';
  * A trade moves part of a holding from seller to buyer, so tranche totals never change:
  * holdings = allocated subscriptions + bought − sold (see lib/selectors/holdings.ts).
  * Rules kept by scripts/verify-data.ts: issued tranches only, a seller never sells more than they hold,
- * the buyer is fully verified on the trade date and can pay from the wallet.
+ * the buyer is fully verified on the trade date and can pay from the wallet, except TRD-025, a planted
+ * "spend exceeds wallet" anomaly (the buyer's wallet goes below zero; see Account alerts).
  */
 export interface Trade {
   id: string;
@@ -45,6 +46,8 @@ const ROWS: Row[] = [
   ['2026-10-21', 'TR-2607', 'INV-1025', 'INV-1007', 110_000, 91.0],
   ['2026-10-22', 'TR-2604', 'INV-1023', 'INV-1115', 100_000, 100.2],
   ['2026-10-23', 'TR-2605', 'INV-1011', 'INV-1113', 70_000, 100.1],
+  // TRD-025: planted anomaly, the buyer pays more than their wallet holds.
+  ['2026-10-21', 'TR-2603', 'INV-1011', 'INV-1095', 60_000, 100.0],
 ];
 
 export const TRADES: Trade[] = ROWS.map(([date, trancheId, sellerId, buyerId, face, pricePct], i) => ({

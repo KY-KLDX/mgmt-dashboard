@@ -89,6 +89,8 @@ export interface Investor {
   /** Investor classification (synthetic). */
   classification: InvestorClass;
   registeredOn: ISODate;
+  /** Email address verified (synthetic). The address itself is never stored. */
+  emailVerifiedOn: ISODate | null;
   onboardingStartedOn: ISODate | null;
   kycCompletedOn: ISODate | null;
   amlCompletedOn: ISODate | null;

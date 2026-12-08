@@ -1,12 +1,12 @@
 import { AS_OF, addDays, daysBetween } from '../../data/asOf';
-import { INVESTORS, SUBSCRIPTIONS, TRANSACTIONS } from '../../data/investors';
+import { INVESTORS, SUBSCRIPTIONS, TRANSACTIONS, UNDER_REVIEW_SINCE } from '../../data/investors';
 import { LINKED_GROUPS } from '../../data/linkedAccounts';
 import { PROFILE_CHANGES } from '../../data/profileChanges';
 import { TRADES, tradeCash, type Trade } from '../../data/trades';
 import { TRANCHES } from '../../data/tranches';
 import type { Thresholds } from '../../data/thresholds';
 import { inRange, type Range } from '../period';
-import { isKycIncomplete, isAmlIncomplete } from './investors';
+import { allInvestorMetrics, isKycIncomplete, isAmlIncomplete } from './investors';
 
 export type ActivityTag = 'Deposit' | 'Subscription' | 'Withdrawal' | 'Payout' | 'Trade' | 'Onboarding' | 'Profile update' | 'Pending' | 'Failed';
 export type ActivityTab = 'all' | 'subscriptions' | 'deposits' | 'withdrawals' | 'trading' | 'redemptions' | 'profile';
@@ -42,6 +42,7 @@ export function allActivity(): ActivityEvent[] {
   if (cache) return cache;
   const ev: ActivityEvent[] = [];
   const add = (e: Omit<ActivityEvent, 'time'> & { time?: string }) => ev.push({ ...e, time: e.time ?? timeFor(e.id) });
+  const odd = anomalyItemIds();
 
   for (const i of INVESTORS) {
     add({ id: `${i.id}-reg`, investorId: i.id, tag: 'Onboarding', text: 'Registered', amount: null, date: i.registeredOn, flag: false, tab: 'all' });
@@ -52,16 +53,16 @@ export function allActivity(): ActivityEvent[] {
   for (const s of SUBSCRIPTIONS) {
     const name = trancheName.get(s.trancheId) ?? s.trancheId;
     const text = s.status === 'Rejected' ? `Subscription rejected · ${name}` : s.status === 'Cancelled' ? `Subscription cancelled · ${name}` : `New subscription · ${name}`;
-    add({ id: s.id, investorId: s.investorId, tag: s.status === 'Rejected' ? 'Failed' : 'Subscription', text, amount: s.amount, date: s.requestedOn, flag: false, tab: 'subscriptions' });
+    add({ id: s.id, investorId: s.investorId, tag: s.status === 'Rejected' ? 'Failed' : 'Subscription', text, amount: s.amount, date: s.requestedOn, flag: odd.has(s.id), tab: 'subscriptions' });
   }
   for (const t of TRANSACTIONS) {
     if (t.date > AS_OF) continue;
     if (t.type === 'Top-up') {
       const manual = t.channel === 'Manual';
       const text = t.status === 'Failed' ? 'Deposit failed' : t.status === 'Pending' ? 'Deposit pending' : manual ? 'Deposit credited by back office' : 'Deposit received';
-      add({ id: t.id, investorId: t.investorId, tag: t.status === 'Failed' ? 'Failed' : t.status === 'Pending' ? 'Pending' : 'Deposit', text, amount: t.amount, date: t.date, flag: t.status === 'Failed', tab: 'deposits' });
+      add({ id: t.id, investorId: t.investorId, tag: t.status === 'Failed' ? 'Failed' : t.status === 'Pending' ? 'Pending' : 'Deposit', text, amount: t.amount, date: t.date, flag: t.status === 'Failed' || odd.has(t.id), tab: 'deposits' });
     } else if (t.type === 'Withdrawal') {
-      add({ id: t.id, investorId: t.investorId, tag: 'Withdrawal', text: t.status === 'Completed' ? 'Withdrawal completed' : `Withdrawal ${t.status.toLowerCase()}`, amount: t.amount, date: t.date, flag: false, tab: 'withdrawals' });
+      add({ id: t.id, investorId: t.investorId, tag: 'Withdrawal', text: t.status === 'Completed' ? 'Withdrawal completed' : `Withdrawal ${t.status.toLowerCase()}`, amount: t.amount, date: t.date, flag: odd.has(t.id), tab: 'withdrawals' });
     } else {
       add({ id: t.id, investorId: t.investorId, tag: 'Payout', text: 'Redeemed at maturity', amount: t.amount, date: t.date, flag: false, tab: 'redemptions' });
     }
@@ -71,8 +72,9 @@ export function allActivity(): ActivityEvent[] {
     if (t.date > AS_OF) continue;
     const name = trancheName.get(t.trancheId) ?? t.trancheId;
     const f = flagged.has(t.id);
-    add({ id: `${t.id}-s`, investorId: t.sellerId, tag: 'Trade', text: `Sold · ${t.trancheId} ${name}${f ? ' · flagged' : ''}`, amount: tradeCash(t), date: t.date, flag: f, tab: 'trading' });
-    add({ id: `${t.id}-b`, investorId: t.buyerId, tag: 'Trade', text: `Bought · ${t.trancheId} ${name}${f ? ' · flagged' : ''}`, amount: tradeCash(t), date: t.date, flag: f, tab: 'trading' });
+    const fs = f || odd.has(`${t.id}-s`), fb = f || odd.has(`${t.id}-b`);
+    add({ id: `${t.id}-s`, investorId: t.sellerId, tag: 'Trade', text: `Sold · ${t.trancheId} ${name}${fs ? ' · flagged' : ''}`, amount: tradeCash(t), date: t.date, flag: fs, tab: 'trading' });
+    add({ id: `${t.id}-b`, investorId: t.buyerId, tag: 'Trade', text: `Bought · ${t.trancheId} ${name}${fb ? ' · flagged' : ''}`, amount: tradeCash(t), date: t.date, flag: fb, tab: 'trading' });
   }
   for (const c of PROFILE_CHANGES) {
     add({ id: c.id, investorId: c.investorId, tag: 'Profile update', text: c.summary, amount: null, date: c.date, time: c.time, flag: c.status === 'Pending review', tab: 'profile' });
@@ -87,9 +89,9 @@ export function activityIn(r: Range, tab: ActivityTab = 'all'): ActivityEvent[] 
 
 // ---- Priority exceptions ------------------------------------------------------------------
 
-export type AlertGroup = 'surveillance' | 'amlkyc' | 'payments';
+export type AlertGroup = 'anomalies' | 'surveillance' | 'amlkyc' | 'payments';
 export const ALERT_GROUPS: { key: 'all' | AlertGroup; label: string }[] = [
-  { key: 'all', label: 'All' }, { key: 'surveillance', label: 'Surveillance' }, { key: 'amlkyc', label: 'AML / KYC' }, { key: 'payments', label: 'Payments' },
+  { key: 'all', label: 'All' }, { key: 'anomalies', label: 'Anomalies' }, { key: 'surveillance', label: 'Surveillance' }, { key: 'amlkyc', label: 'AML / KYC' }, { key: 'payments', label: 'Payments' },
 ];
 
 const SURVEILLANCE_DAYS = 30;
@@ -117,8 +119,67 @@ function flaggedTradeIds(): Set<string> {
   return new Set([...priceMoveTrades(), ...linkedTrades()].map((t) => t.id));
 }
 
+// ---- Anomalies ------------------------------------------------------------------------------
+// Things the platform should have blocked, or classic account-takeover patterns. Last 30 days.
+
+/** A money movement or trade by one investor. `item` matches the activity-feed event id. */
+interface Move { item: string; investorId: string; date: string; amount: number; kind: 'in' | 'out' | 'sub' | 'buy' | 'sell' }
+
+function moves(): Move[] {
+  return [
+    ...TRANSACTIONS.filter((t) => t.date <= AS_OF && ((t.type === 'Top-up' && t.status === 'Successful') || (t.type === 'Withdrawal' && t.status === 'Completed')))
+      .map((t) => ({ item: t.id, investorId: t.investorId, date: t.date, amount: t.amount, kind: t.type === 'Top-up' ? ('in' as const) : ('out' as const) })),
+    ...SUBSCRIPTIONS.filter((x) => x.requestedOn <= AS_OF && (x.status === 'Allocated' || x.status === 'Pending'))
+      .map((x) => ({ item: x.id, investorId: x.investorId, date: x.requestedOn, amount: x.amount, kind: 'sub' as const })),
+    ...TRADES.filter((t) => t.date <= AS_OF).flatMap((t) => [
+      { item: `${t.id}-b`, investorId: t.buyerId, date: t.date, amount: tradeCash(t), kind: 'buy' as const },
+      { item: `${t.id}-s`, investorId: t.sellerId, date: t.date, amount: tradeCash(t), kind: 'sell' as const },
+    ]),
+  ];
+}
+
+const DORMANT_DAYS = 120;
+const DORMANT_AMOUNT = 100_000;
+const BANK_CHANGE_DAYS = 7;
+
+const verifiedOn = (id: string, d: string) => {
+  const i = INVESTORS.find((x) => x.id === id)!;
+  return !!(i.kycCompletedOn && i.amlCompletedOn && i.approvedOn && i.kycCompletedOn <= d && i.amlCompletedOn <= d && i.approvedOn <= d);
+};
+
+export type AnomalyKey = 'unverified' | 'restricted' | 'overspend' | 'bankWithdraw' | 'dormant';
+
+let anomalyCache: Record<AnomalyKey, Move[]> | null = null;
+
+/** Anomalous moves by rule, last 30 days. */
+export function anomalies(): Record<AnomalyKey, Move[]> {
+  if (anomalyCache) return anomalyCache;
+  const since = addDays(AS_OF, -SURVEILLANCE_DAYS);
+  const all = moves();
+  const recent = all.filter((m) => m.date >= since);
+  const debits = (m: Move) => m.kind === 'out' || m.kind === 'sub' || m.kind === 'buy';
+  const negative = new Set(allInvestorMetrics().filter((m) => m.wallet < 0).map((m) => m.inv.id));
+  const lastDebit = (id: string) => all.filter((m) => m.investorId === id && debits(m)).sort((a, b) => b.date.localeCompare(a.date))[0];
+  anomalyCache = {
+    unverified: recent.filter((m) => !verifiedOn(m.investorId, m.date)),
+    restricted: recent.filter((m) => UNDER_REVIEW_SINCE[m.investorId] && m.date >= UNDER_REVIEW_SINCE[m.investorId]),
+    overspend: [...negative].map(lastDebit).filter((m): m is Move => !!m),
+    bankWithdraw: recent.filter((m) => m.kind === 'out' && PROFILE_CHANGES.some((c) => c.investorId === m.investorId && c.type === 'Bank account' && c.date <= m.date
+      && (daysBetween(c.date, m.date) <= BANK_CHANGE_DAYS || c.status === 'Pending review'))),
+    dormant: recent.filter((m) => (m.kind === 'in' || m.kind === 'out') && m.amount >= DORMANT_AMOUNT && (() => {
+      const before = all.filter((x) => x.investorId === m.investorId && x.date < m.date).map((x) => x.date).sort().pop();
+      return !!before && daysBetween(before, m.date) >= DORMANT_DAYS;
+    })()),
+  };
+  return anomalyCache;
+}
+
+function anomalyItemIds(): Set<string> {
+  return new Set(Object.values(anomalies()).flat().map((m) => m.item));
+}
+
 export interface InvestorException {
-  key: 'price' | 'linked' | 'failed' | 'large' | 'roundtrip' | 'bank' | 'stalls' | 'aml' | 'review';
+  key: AnomalyKey | 'price' | 'linked' | 'failed' | 'large' | 'roundtrip' | 'bank' | 'stalls' | 'aml' | 'review';
   group: AlertGroup;
   title: string;
   rule: string;
@@ -174,7 +235,14 @@ export function investorExceptions(th: Thresholds): InvestorException[] {
   const sides = (ts: Trade[]) => [...new Set(ts.flatMap((t) => [t.sellerId, t.buyerId]))];
   const price = priceMoveTrades();
   const linked = linkedTrades();
+  const an = anomalies();
+  const ids = (ms: Move[]) => [...new Set(ms.map((m) => m.investorId))];
   return [
+    { key: 'unverified', group: 'anomalies', title: 'Money moved before verification', rule: 'Top-up, withdrawal, subscription or trade before KYC, AML and approval were complete. Should have been blocked.', severity: 'Critical', ids: ids(an.unverified), count: an.unverified.length },
+    { key: 'restricted', group: 'anomalies', title: 'Activity while under review', rule: 'Money movement or trade after the account was put under review. Should have been blocked.', severity: 'Critical', ids: ids(an.restricted), count: an.restricted.length },
+    { key: 'overspend', group: 'anomalies', title: 'Spend exceeds wallet', rule: 'A subscription, purchase or withdrawal took the wallet below zero. Points to a ledger or control fault.', severity: 'Critical', ids: ids(an.overspend), count: an.overspend.length },
+    { key: 'bankWithdraw', group: 'anomalies', title: 'Withdrawal after bank change', rule: `Withdrawal within ${BANK_CHANGE_DAYS} days of a bank-account change, or while the change awaits review. Possible account takeover.`, severity: 'High', ids: ids(an.bankWithdraw), count: an.bankWithdraw.length },
+    { key: 'dormant', group: 'anomalies', title: 'Dormant account spike', rule: `No activity for ${DORMANT_DAYS}+ days, then a top-up or withdrawal of RM ${DORMANT_AMOUNT / 1000}k or more.`, severity: 'Medium', ids: ids(an.dormant), count: an.dormant.length },
     { key: 'price', group: 'surveillance', title: 'Unusual price move', rule: `Trade priced more than ${Math.round(PRICE_MOVE_LIMIT * 100)}% from the previous trade, last 30 days.`, severity: 'High', ids: sides(price), count: price.length },
     { key: 'linked', group: 'surveillance', title: 'Linked accounts trading together', rule: 'Buyer and seller share a device or bank account, last 30 days.', severity: 'High', ids: sides(linked), count: linked.length },
     {

@@ -138,6 +138,8 @@ const drafts: Draft[] = SEEDS.map((s, i) => {
     // Synthetic classification: large holders and companies are sophisticated; a few individuals are angels.
     classification: s.type === 'Corporate' || (s.cat.kind === 'active' && s.cat.tier === 'whale') ? 'Sophisticated' : i % 5 === 2 ? 'Angel' : 'Retail',
     registeredOn: s.reg,
+    // Derived without the PRNG so every other generated figure stays the same. Registered-only accounts have not verified.
+    emailVerifiedOn: k === 'registered' ? null : addDays(s.reg, i % 2),
     onboardingStartedOn: started,
     kycCompletedOn: kycDone,
     amlCompletedOn: amlDone,
@@ -326,6 +328,18 @@ for (const [investorId, inAmt, inDate, outAmt, outDate] of [
 }
 addTxn({ investorId: 'INV-1059', type: 'Top-up', amount: 560_000, date: '2026-10-15', status: 'Successful', note: 'DuitNow transfer' });
 
+// Anomalies for the Account alerts card (synthetic). The platform should have blocked most of these,
+// so each one points to a control or ledger fault. The rules live in lib/selectors/activity.ts.
+// Money moved before verification: KYC not done (INV-1157) and AML not done (INV-1151).
+addTxn({ investorId: 'INV-1157', type: 'Top-up', amount: 20_000, date: '2026-10-17', status: 'Successful', note: 'FPX online banking' });
+addTxn({ investorId: 'INV-1151', type: 'Top-up', amount: 50_000, date: '2026-10-20', status: 'Successful', note: 'DuitNow transfer' });
+// Withdrawal two days after a bank-account change that is still pending review.
+addTxn({ investorId: 'INV-1001', type: 'Withdrawal', amount: 120_000, date: '2026-10-20', status: 'Completed', note: 'To newly added bank account' });
+// Withdrawal while the account is under review (also a week after a bank-account change).
+addTxn({ investorId: 'INV-1007', type: 'Withdrawal', amount: 250_000, date: '2026-10-21', status: 'Completed', note: 'To newly added bank account' });
+// Dormant since June, then a large top-up.
+addTxn({ investorId: 'INV-1085', type: 'Top-up', amount: 150_000, date: '2026-10-22', status: 'Successful', note: 'Bank transfer' });
+
 // Money-in channel: bank transfers are credited manually by the back office; FPX and DuitNow are automated.
 for (const t of txns) {
   if (t.type !== 'Top-up') continue;
@@ -384,5 +398,8 @@ for (const d of drafts) {
 }
 
 export const INVESTORS: Investor[] = drafts.map((d) => d.inv);
+
+/** Date each account was put under review (synthetic). Money movements or trades after it should have been blocked. */
+export const UNDER_REVIEW_SINCE: Record<string, string> = { 'INV-1007': '2026-10-19' };
 export const SUBSCRIPTIONS: Subscription[] = subs;
 export const TRANSACTIONS: Transaction[] = txns;
