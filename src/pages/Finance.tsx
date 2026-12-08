@@ -6,7 +6,7 @@ import { PnlTrend, TipBox } from '../components/charts/Charts';
 import { deltaAbs, deltaPct, type KpiDelta } from '../components/ui/KpiCard';
 import { InfoTip, Select, Tabs } from '../components/ui/Primitives';
 import { HeroKpi, Panel } from '../components/ui/Showcase';
-import { AS_OF, TREND_MONTHS } from '../data/asOf';
+import { AS_OF, TREND_MONTHS, monthKey } from '../data/asOf';
 
 import { LATEST_CLOSED_PNL_MONTH, revenueBudget } from '../data/pnl';
 import { PRODUCTS, TRANCHE_STAGES, type Product } from '../data/types';
@@ -19,6 +19,7 @@ import { useApp } from '../state/AppState';
 
 const REPORTED_ADJUST: Record<string, number> = { '2026-09': -6_750 };
 const VARIANCE_FLAG = 5_000;
+const FULL_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const STAGE_LABEL: Record<string, string> = { 'Issued / Settled': 'Issued', Matured: 'Matured / redeemed' };
 const FEE_VAR = ['var(--fee-1)', 'var(--fee-2)', 'var(--fee-3)', 'var(--fee-4)', 'var(--fee-5)'];
 
@@ -140,7 +141,7 @@ function FeePerformance({ months: allMonths }: { months: Record<string, number |
                 const t = m.total as number;
                 return <TipBox title={`${monthLong(m.month as string)} · ${rm(t)}`} rows={FEE_GROUPS.filter((g) => (m[g.key] as number) > 0).map((g): { label: string; value: string; color: string } => ({
                   label: g.label, value: `${rm(m[g.key] as number)} · ${pct((m[g.key] as number) / (t || 1), 0)}`, color: FEE_VAR[FEE_GROUPS.indexOf(g)],
-                })).concat(showTarget && revenueBudget(m.month as string) ? [{ label: 'Target (P&L budget)', value: `${rm(revenueBudget(m.month as string))} · ${pct(t / revenueBudget(m.month as string), 0)} reached`, color: 'rgb(var(--ink))' }] : [])} note={m.month === '2026-10' ? 'October to date' : undefined} />;
+                })).concat(showTarget && revenueBudget(m.month as string) ? [{ label: 'Target (P&L budget)', value: `${rm(revenueBudget(m.month as string))} · ${pct(t / revenueBudget(m.month as string), 0)} reached`, color: 'rgb(var(--ink))' }] : [])} note={m.month === monthKey(AS_OF) ? `${FULL_MONTH[Number(AS_OF.slice(5, 7)) - 1]} to date` : undefined} />;
               }} />
               {FEE_GROUPS.map((g, i) => (
                 <Bar key={g.key} dataKey={g.key} stackId="f" fill={FEE_VAR[i]} stroke="rgb(var(--surface))" strokeWidth={1.5} radius={i === FEE_GROUPS.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
@@ -337,7 +338,7 @@ function CompanyPnl() {
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[11.5px] text-ink-3">Synthetic examples. October closes after month-end.</p>
+            <p className="mt-2 text-[11.5px] text-ink-3">Synthetic examples. {FULL_MONTH[Number(AS_OF.slice(5, 7)) - 1]} closes after month-end.</p>
           </div>
         </div>
 

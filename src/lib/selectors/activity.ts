@@ -157,6 +157,7 @@ export function anomalies(): Record<AnomalyKey, Move[]> {
   const since = addDays(AS_OF, -SURVEILLANCE_DAYS);
   const all = moves();
   const recent = all.filter((m) => m.date >= since);
+  const credits = TRANSACTIONS.filter((t) => t.type === 'Maturity return' && t.date <= AS_OF);
   const debits = (m: Move) => m.kind === 'out' || m.kind === 'sub' || m.kind === 'buy';
   const negative = new Set(allInvestorMetrics().filter((m) => m.wallet < 0).map((m) => m.inv.id));
   const lastDebit = (id: string) => all.filter((m) => m.investorId === id && debits(m)).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -167,7 +168,8 @@ export function anomalies(): Record<AnomalyKey, Move[]> {
     bankWithdraw: recent.filter((m) => m.kind === 'out' && PROFILE_CHANGES.some((c) => c.investorId === m.investorId && c.type === 'Bank account' && c.date <= m.date
       && (daysBetween(c.date, m.date) <= BANK_CHANGE_DAYS || c.status === 'Pending review'))),
     dormant: recent.filter((m) => (m.kind === 'in' || m.kind === 'out') && m.amount >= DORMANT_AMOUNT && (() => {
-      const before = all.filter((x) => x.investorId === m.investorId && x.date < m.date).map((x) => x.date).sort().pop();
+      // A maturity credit counts as account activity: withdrawing redemption proceeds is not a dormant spike.
+      const before = [...all, ...credits].filter((x) => x.investorId === m.investorId && x.date < m.date).map((x) => x.date).sort().pop();
       return !!before && daysBetween(before, m.date) >= DORMANT_DAYS;
     })()),
   };

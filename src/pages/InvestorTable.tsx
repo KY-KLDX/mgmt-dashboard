@@ -9,7 +9,7 @@ import { riskProfileFor, type RiskLevel3 } from '../data/riskProfiles';
 import { TRANCHES } from '../data/tranches';
 import { ExportMenu } from '../components/ui/ExportMenu';
 import type { ExportTable } from '../lib/export';
-import { date, relative, rm } from '../lib/format';
+import { date, int, relative, rm } from '../lib/format';
 import { manualCheck, urgencyKey } from '../lib/selectors/checks';
 import { resolveInvestorList } from '../lib/selectors/investorLists';
 import { allInvestorMetrics, bandIndex, bands, isAmlIncomplete, isKycIncomplete, type InvestorMetrics } from '../lib/selectors/investors';
@@ -19,7 +19,7 @@ type Tab = 'urgency' | 'current' | 'deposits' | 'wallet';
 const SORT: Record<Tab, { key: string; dir: 'asc' | 'desc' }> = {
   urgency: { key: 'urg', dir: 'asc' }, current: { key: 'cur', dir: 'desc' }, deposits: { key: 'dep', dir: 'desc' }, wallet: { key: 'wal', dir: 'desc' },
 };
-const RISK_RANK: Record<RiskLevel3, number> = { High: 0, Pending: 1, Medium: 2, Low: 3 };
+const RISK_RANK: Record<RiskLevel3, number> = { High: 0, Pending: 1, Medium: 2, Low: 3, 'Not screened': 4 };
 const riskTone = (l: RiskLevel3) => (l === 'High' ? 'crit' : l === 'Pending' ? 'warn' : l === 'Medium' ? 'accent' : 'mute');
 const verification = (m: InvestorMetrics) => (isKycIncomplete(m.inv) || !m.inv.kycCompletedOn ? 'kyc' : isAmlIncomplete(m.inv) || !m.inv.amlCompletedOn ? 'aml' : 'done');
 
@@ -79,7 +79,7 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
     }, sort: (m) => verification(m) },
     { key: 'risk', header: 'Risk rating', render: (m) => {
       const r = riskProfileFor(m.inv.id);
-      return <span title={r.level === 'Pending' ? 'Rated once AML screening finishes' : r.factors.join(' · ') || 'No watchlist or risk factors'}><StatusBadge status={r.review === 'Pending review' ? 'High · review' : r.level} tone={riskTone(r.level)} /></span>;
+      return <span title={r.level === 'Not screened' ? 'AML screening starts once KYC is complete' : r.level === 'Pending' ? 'Rated once AML screening finishes' : r.factors.join(' · ') || 'No watchlist or risk factors'}><StatusBadge status={r.review === 'Pending review' ? 'High · review' : r.level} tone={riskTone(r.level)} /></span>;
     }, sort: (m) => RISK_RANK[riskProfileFor(m.inv.id).level] },
     { key: 'urg', header: 'Notes', render: (m) => {
       const c = manualCheck(m, thresholds);
@@ -107,11 +107,11 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
           <Select id="inv-ss" label="Subscription" value={subStatus} onChange={setSubStatus} options={[{ value: '', label: 'Any' }, ...['Allocated', 'Pending', 'Rejected', 'Cancelled'].map((s) => ({ value: s, label: s }))]} />
           <Select id="inv-band" label="Value band" value={band} onChange={setBand} options={[{ value: '', label: 'All bands' }, ...bandRows.map((b) => ({ value: String(b.key), label: b.short }))]} />
           <Select id="inv-ver" label="KYC → AML" value={ver} onChange={setVer} options={[{ value: '', label: 'Any' }, { value: 'kyc', label: 'KYC pending' }, { value: 'aml', label: 'AML pending' }, { value: 'done', label: 'Fully verified' }]} />
-          <Select id="inv-risk" label="Risk rating" value={risk} onChange={setRisk} options={[{ value: '', label: 'Any' }, ...(['High', 'Medium', 'Low', 'Pending'] as const).map((l) => ({ value: l, label: l }))]} />
-          <span className="ml-auto text-[12px] text-ink-3">{rows.length} investors</span>
+          <Select id="inv-risk" label="Risk rating" value={risk} onChange={setRisk} options={[{ value: '', label: 'Any' }, ...(['High', 'Medium', 'Low', 'Pending', 'Not screened'] as const).map((l) => ({ value: l, label: l === 'Pending' ? 'Pending review' : l }))]} />
+          <span className="ml-auto text-[12px] text-ink-3">{int(rows.length)} investors</span>
         </div>
         {chips.length > 0 && <div className="border-b border-line px-6 py-2.5"><Chips chips={chips} onClear={clearAll} /></div>}
-        <DataTable key={`${tab}-${listKey}`} caption="All investors" rows={rows} rowKey={(m) => m.inv.id} onRowClick={(m) => openDrawer({ kind: 'investor', id: m.inv.id })}
+        <DataTable key={`${tab}-${listKey}`} caption="All investors" pageSize={25} rows={rows} rowKey={(m) => m.inv.id} onRowClick={(m) => openDrawer({ kind: 'investor', id: m.inv.id })}
           maxHeight="640px" initialSort={SORT[tab]} columns={columns} />
       </Panel>
     </div>

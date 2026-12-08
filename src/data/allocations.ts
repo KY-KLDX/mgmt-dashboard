@@ -14,8 +14,8 @@ export interface AllocationSpec {
 }
 
 export const ALLOCATIONS: AllocationSpec[] = [
-  { trancheId: 'TR-2611', confirmedOn: '2026-10-17', mintedOn: '2026-10-20', allocatedOn: null, allocatedPending: 3, releasedOn: null, blocker: '3 investor wallets awaiting re-verification; release scheduled 26 Oct' },
-  { trancheId: 'TR-2610', confirmedOn: '2026-10-03', mintedOn: null, allocatedOn: null, allocatedPending: 0, releasedOn: null, blocker: 'Minting on hold: issuer CP board resolution outstanding (signing 24 Oct)' },
-  { trancheId: 'TR-2609', confirmedOn: '2026-09-12', mintedOn: '2026-09-14', allocatedOn: '2026-09-15', allocatedPending: 0, releasedOn: '2026-09-16', blocker: null },
-  { trancheId: 'TR-2608', confirmedOn: '2026-08-15', mintedOn: '2026-08-17', allocatedOn: '2026-08-18', allocatedPending: 0, releasedOn: '2026-08-19', blocker: null },
+  { trancheId: 'TR-2617', confirmedOn: '2026-12-02', mintedOn: '2026-12-05', allocatedOn: null, allocatedPending: 3, releasedOn: null, blocker: '3 investor wallets awaiting re-verification; release scheduled 11 Dec' },
+  { trancheId: 'TR-2616', confirmedOn: '2026-11-18', mintedOn: null, allocatedOn: null, allocatedPending: 0, releasedOn: null, blocker: 'Minting on hold: issuer CP board resolution outstanding (signing 9 Dec)' },
+  { trancheId: 'TR-2609', confirmedOn: '2026-10-28', mintedOn: '2026-10-30', allocatedOn: '2026-10-31', allocatedPending: 0, releasedOn: '2026-11-01', blocker: null },
+  { trancheId: 'TR-2608', confirmedOn: '2026-09-30', mintedOn: '2026-10-02', allocatedOn: '2026-10-03', allocatedPending: 0, releasedOn: '2026-10-04', blocker: null },
 ];

@@ -5,7 +5,7 @@ import { useDismiss } from '../components/ui/ExportMenu';
 import { Panel } from '../components/ui/Showcase';
 import { INVESTORS } from '../data/investors';
 import { riskProfileFor, type RiskLevel3 } from '../data/riskProfiles';
-import { pct } from '../lib/format';
+import { int, pct } from '../lib/format';
 import { investorLabel } from '../lib/identity';
 
 const LEVELS: { level: RiskLevel3; color: string; key: string }[] = [
@@ -23,7 +23,10 @@ export function RiskProfileCard({ onFilter, onOpen, compact = false }: { onFilte
   const [pop, setPop] = useState<string | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   useDismiss(popRef, pop !== null, () => setPop(null));
-  const profiles = INVESTORS.map((i) => ({ inv: i, r: riskProfileFor(i.id) }));
+  // Only screened investors (KYC done) have, or are waiting for, a rating.
+  const all = INVESTORS.map((i) => ({ inv: i, r: riskProfileFor(i.id) }));
+  const profiles = all.filter((p) => p.r.level !== 'Not screened');
+  const unscreened = all.length - profiles.length;
   const data = LEVELS.map((l) => ({ ...l, n: profiles.filter((p) => p.r.level === l.level).length }));
   const total = profiles.length;
   const review = profiles.filter((p) => p.r.review === 'Pending review');
@@ -36,7 +39,7 @@ export function RiskProfileCard({ onFilter, onOpen, compact = false }: { onFilte
 
   return (
     <Panel icon={ShieldAlert} title="Risk rating" scope="snapshot"
-      info="Risk rating from watchlist screening (not the investor's risk tolerance). Pending review = AML screening done or running, but compliance has not yet set the rating. The number in the ring is high-risk investors awaiting an enhanced review. Click a level or the ring to see who is in it. Synthetic rating from PEP connection, high-risk jurisdiction, unclear source of funds and complex ownership. Illustrative only: not KLDX's risk methodology.">
+      info="Risk rating from watchlist screening (not the investor's risk tolerance). Pending review = AML screening done or running, but compliance has not yet set the rating. The number in the ring is high-risk investors awaiting an enhanced review. Investors who have not finished KYC are not screened yet and are left out. Click a level or the ring to see who is in it. Synthetic rating from PEP connection, high-risk jurisdiction, unclear source of funds and complex ownership. Illustrative only: not KLDX's risk methodology.">
       <div ref={popRef} className={`relative flex flex-1 flex-col ${popList ? 'min-h-[280px]' : ''} ${compact ? 'px-5 pb-4' : 'px-6 pb-5'}`}>
         <div className={`flex items-center ${compact ? 'gap-4' : 'gap-5'}`}>
           <button onClick={() => toggle('risk:review')} aria-expanded={pop === 'risk:review'} aria-haspopup="dialog"
@@ -74,6 +77,7 @@ export function RiskProfileCard({ onFilter, onOpen, compact = false }: { onFilte
             ))}
           </ul>
         </div>
+        <p className="mt-3 text-[11.5px] text-ink-3" data-testid="risk-unscreened">Rated: {int(profiles.length)} screened investors. {int(unscreened)} more have not finished KYC, so are not screened yet.</p>
         {popList && (
           <div role="dialog" aria-label={popList.title} data-testid="risk-popover"
             className="absolute inset-x-3 top-0 z-30 max-h-full overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-lift">

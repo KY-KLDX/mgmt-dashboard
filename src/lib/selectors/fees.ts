@@ -1,5 +1,5 @@
 // Synthetic fee model from the KLDX Fees & Charges schedule (30.03.2026), standard fees.
-import { AS_OF, daysFromAsOf, monthKey } from '../../data/asOf';
+import { AS_OF, addDays, daysFromAsOf, monthKey } from '../../data/asOf';
 import type { Thresholds } from '../../data/thresholds';
 import { allTrancheStats, isAllocatedStage, trancheById, type TrancheStats } from './finance';
 import { PRODUCTS, type Product } from '../../data/types';
@@ -102,9 +102,11 @@ export interface Step {
 }
 
 /** Synthetic issuer funding already received for the next open payment (fraction). */
-const FUNDED: Record<string, number> = { 'TR-2602': 0.85, 'TR-2605': 1 };
+const FUNDED: Record<string, number> = { 'TR-2601': 0.85, 'TR-2605': 1 };
 /** Synthetic release dates for tranches issued earlier (from the allocation tracker or the issue date). */
 const BY = 'Finance team';
+/** Date the partial issuer funding above was received (synthetic). */
+const FUNDED_ON = addDays(AS_OF, -3);
 
 /** Deterministic synthetic bank reference, e.g. MBB-260918-4821. */
 export function bankRef(seed: string, date: string, bank?: string) {
@@ -129,7 +131,7 @@ export function workflow(s: TrancheStats, releasedOn: string | null): Step[] {
     if (past) issuerBase = [{ date: addMonths(p.due, 0), by: BY, amount: p.amount, ref: bankRef(`${p.key}iss`, p.due) }];
     else if (firstOpen) {
       const f = FUNDED[t.id] ?? 0;
-      if (f > 0) issuerBase = [{ date: '2026-10-20', by: BY, amount: Math.round(p.amount * f), ref: bankRef(`${p.key}iss`, '2026-10-20') }];
+      if (f > 0) issuerBase = [{ date: FUNDED_ON, by: BY, amount: Math.round(p.amount * f), ref: bankRef(`${p.key}iss`, FUNDED_ON) }];
       firstOpen = false;
     }
     steps.push({ key: `${p.key}:issuer`, kind: 'issuer', label: `Issuer pays · ${p.type.toLowerCase()}`, due: p.due, amount: p.amount, base: issuerBase });
@@ -162,7 +164,7 @@ export interface Invoice {
 
 const quarterEnd = (d: string) => { const [y, m] = d.split('-').map(Number); const qm = Math.ceil(m / 3) * 3; return new Date(Date.UTC(y, qm, 0)).toISOString().slice(0, 10); };
 /** Synthetic unpaid invoices kept overdue so receivables have something to show. */
-const OVERDUE = new Set(['TR-2615:Application processing fee', 'TR-2615:Legal due diligence fee', 'TR-2609:Initial listing fee']);
+const OVERDUE = new Set(['TR-2621:Application processing fee', 'TR-2621:Legal due diligence fee', 'TR-2612:Initial listing fee']);
 
 /**
  * One invoice per fee, except: custody billed quarterly in arrears; distribution fee deducted from the funds released

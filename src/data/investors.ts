@@ -2,6 +2,7 @@ import { AS_OF, addDays, daysBetween } from './asOf';
 import { createRng, roundTo } from './prng';
 import { PROFILE_CHANGES } from './profileChanges';
 import { TRANCHES, TRANCHE_FILL } from './tranches';
+import { TRADE_PLAN, tradeCash, type Trade } from './tradeRows';
 import type { Investor, StepStatus, Subscription, Transaction, Tranche } from './types';
 
 /*
@@ -26,11 +27,14 @@ interface Seed {
   type: 'Individual' | 'Corporate';
   cat: Category;
   reg: string;
+  /** Was allocated in a tranche that has since matured and been redeemed. Set below. */
+  redeem?: boolean;
+  bulk?: boolean;
 }
 
 const A = (tier: Tier): Category => ({ kind: 'active', tier });
 
-const SEEDS: Seed[] = [
+const HAND_SEEDS: Seed[] = [
   // Active — RM1 million and above
   { initials: 'BTC', type: 'Corporate', cat: A('whale'), reg: '2025-08-12' },
   { initials: 'LKS', type: 'Individual', cat: A('whale'), reg: '2025-08-20' },
@@ -101,6 +105,46 @@ const SEEDS: Seed[] = [
   { initials: 'DI', type: 'Individual', cat: { kind: 'registered' }, reg: '2026-10-21' },
 ];
 
+// Hand-made investors registered before 2026 were in the first (now redeemed) tranches.
+for (const s of HAND_SEEDS) s.redeem = (s.cat.kind === 'active' || s.cat.kind === 'funded') && s.reg < '2026-01-01';
+
+/*
+ * Bulk synthetic investors so the base matches KLDX's real scale as at 8 Dec 2026 (approximate):
+ * ~2,190 registered, 490 fully verified, ~195 who have ever been allocated tokens, 145 holding now,
+ * 119 fully redeemed from a matured tranche (about 70 of them rolled into a later tranche).
+ * Generated with a separate PRNG so the hand-made investors above keep their timelines.
+ */
+export const TARGETS = { registered: 2190, verified: 490, pendingApproval: 45, amlIncomplete: 260, kycIncomplete: 470, deposited: 265, holding: 145, redeemed: 119, rolledOver: 70 };
+const rng2 = createRng(20261208);
+const LETTERS = 'ABCDEFGHIJKLMNOPRSTWYZ';
+const bulkInitials = () => Array.from({ length: rng2.next() < 0.55 ? 3 : 2 }, () => LETTERS[Math.floor(rng2.next() * LETTERS.length)]).join('');
+/** A registration date between two dates; skew > 0 leans toward the later date (recent sign-ups). */
+const regBetween = (from: string, to: string, skew = 0) => addDays(from, Math.floor(Math.pow(rng2.next(), 1 / (1 + skew)) * daysBetween(from, to)));
+const bulkTier = (): Tier => { const x = rng2.next(); return x < 0.02 ? 'whale' : x < 0.12 ? 'large' : x < 0.45 ? 'mid' : 'small'; };
+const count = (f: (s: Seed) => boolean) => HAND_SEEDS.filter(f).length;
+const isActive = (s: Seed) => s.cat.kind === 'active';
+const BULK: Seed[] = [];
+const addBulk = (n: number, cat: () => Category, from: string, to: string, skew = 0, redeem = false) => {
+  for (let i = 0; i < n; i++) BULK.push({ initials: bulkInitials(), type: rng2.next() < 0.05 ? 'Corporate' : 'Individual', cat: cat(), reg: regBetween(from, to, skew), redeem, bulk: true });
+};
+const T = TARGETS;
+const handVerified = count((s) => ['active', 'funded', 'approved'].includes(s.cat.kind));
+const handDeposited = count((s) => ['active', 'funded'].includes(s.cat.kind));
+const bulkRolled = T.rolledOver - count((s) => isActive(s) && !!s.redeem);
+// Holding now and redeemed (rolled over), holding now only, redeemed then left, deposited but never invested.
+addBulk(bulkRolled, () => ({ kind: 'active', tier: bulkTier() }), '2025-08-10', '2025-12-15', 0, true);
+addBulk(T.holding - count(isActive) - bulkRolled, () => ({ kind: 'active', tier: bulkTier() }), '2025-09-01', '2026-11-05', 0.6);
+addBulk(T.redeemed - T.rolledOver - count((s) => s.cat.kind === 'funded' && !!s.redeem), () => ({ kind: 'funded' }), '2025-08-10', '2025-12-15', 0, true);
+const investedSoFar = T.redeemed + T.holding - T.rolledOver;
+addBulk(T.deposited - investedSoFar - count((s) => s.cat.kind === 'funded' && !s.redeem), () => ({ kind: 'funded' }), '2025-09-01', '2026-11-15', 0.5);
+addBulk(T.verified - handVerified - (T.deposited - handDeposited), () => ({ kind: 'approved' }), '2025-08-10', '2026-11-15', 0.5);
+addBulk(T.pendingApproval - count((s) => s.cat.kind === 'pendingApproval'), () => ({ kind: 'pendingApproval' }), '2026-09-20', '2026-11-20', 1);
+addBulk(T.amlIncomplete - count((s) => s.cat.kind === 'amlIncomplete'), () => ({ kind: 'amlIncomplete' }), '2025-10-01', '2026-11-28', 1.5);
+addBulk(T.kycIncomplete - count((s) => s.cat.kind === 'kycIncomplete'), () => ({ kind: 'kycIncomplete' }), '2025-08-10', '2026-12-06', 1.5);
+addBulk(T.registered - HAND_SEEDS.length - BULK.length, () => ({ kind: 'registered' }), '2025-08-10', '2026-12-08', 1.2);
+BULK.sort((a, b) => (a.reg < b.reg ? -1 : 1));
+const SEEDS: Seed[] = [...HAND_SEEDS, ...BULK];
+
 const rng = createRng(20261023);
 
 const TIER_TICKET: Record<Tier, [number, number]> = {
@@ -115,6 +159,8 @@ interface Draft {
   inv: Investor;
   cat: Category;
   firstDeposit: string | null;
+  /** In the redeemed (matured) tranches. */
+  redeem: boolean;
 }
 
 // ---- Investors and onboarding timelines -------------------------------------------------
@@ -139,7 +185,7 @@ const drafts: Draft[] = SEEDS.map((s, i) => {
     classification: s.type === 'Corporate' || (s.cat.kind === 'active' && s.cat.tier === 'whale') ? 'Sophisticated' : i % 5 === 2 ? 'Angel' : 'Retail',
     registeredOn: s.reg,
     // Derived without the PRNG so every other generated figure stays the same. Registered-only accounts have not verified.
-    emailVerifiedOn: k === 'registered' ? null : addDays(s.reg, i % 2),
+    emailVerifiedOn: k === 'registered' ? (s.bulk && i % 3 !== 0 ? addDays(s.reg, i % 2) : null) : addDays(s.reg, i % 2),
     onboardingStartedOn: started,
     kycCompletedOn: kycDone,
     amlCompletedOn: amlDone,
@@ -150,7 +196,7 @@ const drafts: Draft[] = SEEDS.map((s, i) => {
     issues: [],
     lastActivity: s.reg,
   };
-  return { inv, cat: s.cat, firstDeposit };
+  return { inv, cat: s.cat, firstDeposit, redeem: !!s.redeem };
 });
 
 // ---- Subscriptions ----------------------------------------------------------------------
@@ -171,10 +217,19 @@ const requestDate = (t: Tranche, from: string | null) => {
   return addDays(start, rng.int(0, span));
 };
 
-const eligible = (d: Draft, t: Tranche) => d.firstDeposit !== null && daysBetween(d.firstDeposit, t.closeDate) >= 2 && (!isLiveTranche(t) || d.firstDeposit <= AS_OF);
+/** Planted dormant account (see Account alerts): nothing after January 2026. */
+const DORMANT = new Set(['INV-1085']);
+const eligible = (d: Draft, t: Tranche) => d.firstDeposit !== null && daysBetween(d.firstDeposit, t.closeDate) >= 2 && (!isLiveTranche(t) || d.firstDeposit <= AS_OF)
+  && (!DORMANT.has(d.inv.id) || t.closeDate <= '2026-01-31')
+  && (t.stage === 'Matured' ? d.redeem : !isCurrentTranche(t) || d.cat.kind === 'active');
 
 const activeDrafts = drafts.filter((d) => d.cat.kind === 'active');
 const fundedDrafts = drafts.filter((d) => d.cat.kind === 'funded');
+const redeemDrafts = drafts.filter((d) => d.redeem);
+/** Investors planned into the matured (redeemed) tranches. */
+export const REDEEM_IDS = new Set(redeemDrafts.map((d) => d.inv.id));
+const isMatured = (t: Tranche) => t.stage === 'Matured';
+const trancheById0 = new Map(TRANCHES.map((t) => [t.id, t]));
 
 const ticket = (tier: Tier) => roundTo(rng.range(...TIER_TICKET[tier]), 1000);
 
@@ -184,24 +239,25 @@ for (const t of TRANCHES) {
   const status: Subscription['status'] = isLiveTranche(t) ? 'Pending' : 'Allocated';
   let filled = 0;
 
-  // Matured and live tranches may include investors without a current holding.
-  const participants = [...activeDrafts, ...(t.stage === 'Matured' || isLiveTranche(t) ? fundedDrafts : [])];
+  // Matured tranches: the redeemed group only. Current tranches: investors holding now. Live: anyone funded.
+  const participants = isMatured(t) ? redeemDrafts : isCurrentTranche(t) ? activeDrafts : [...activeDrafts, ...fundedDrafts];
   const guaranteed = new Set<string>();
 
-  // Every active investor needs at least one current allocation; give each one a home tranche.
-  if (isCurrentTranche(t)) {
-    for (const d of activeDrafts) {
-      if (subs.some((s) => s.investorId === d.inv.id && TRANCHES.find((x) => x.id === s.trancheId && isCurrentTranche(x)))) continue;
-      const options = TRANCHES.filter((x) => isCurrentTranche(x) && eligible(d, x));
-      const lastOption = options[options.length - 1];
-      if (lastOption?.id === t.id || (options.includes(t) && rng.next() < 0.35)) {
-        const tier = (d.cat as { tier: Tier }).tier;
-        const amt = Math.min(ticket(tier), pool - filled);
-        if (amt >= 5000) {
-          addSub(d.inv.id, t, amt, requestDate(t, d.firstDeposit), status);
-          filled += amt;
-          guaranteed.add(d.inv.id);
-        }
+  // Every member of a group needs at least one allocation in that group's tranches: give each one a home tranche.
+  const homeGroup = isMatured(t) ? redeemDrafts : isCurrentTranche(t) ? activeDrafts : [];
+  const sameKind = (x: Tranche) => (isMatured(t) ? isMatured(x) : isCurrentTranche(x));
+  for (const d of homeGroup) {
+    if (subs.some((s) => s.investorId === d.inv.id && sameKind(trancheById0.get(s.trancheId)!))) continue;
+    const options = TRANCHES.filter((x) => sameKind(x) && eligible(d, x));
+    const lastOption = options[options.length - 1];
+    if (lastOption?.id === t.id || (options.includes(t) && rng.next() < 0.35)) {
+      // Home allocations in a matured tranche are kept small so every redeemed investor fits; larger tickets come in the fill below.
+      const tier: Tier = isMatured(t) ? 'small' : d.cat.kind === 'active' ? d.cat.tier : 'mid';
+      const amt = Math.min(ticket(tier), roundTo(pool * 0.08, 1000), pool - filled);
+      if (amt >= 5000) {
+        addSub(d.inv.id, t, amt, requestDate(t, d.firstDeposit), status);
+        filled += amt;
+        guaranteed.add(d.inv.id);
       }
     }
   }
@@ -223,16 +279,48 @@ for (const t of TRANCHES) {
   }
 
   // A few requests that never count toward successful subscriptions or revenue.
-  if (t.stage !== 'Open' || t.id === 'TR-2613') {
+  if (t.stage !== 'Open' || t.id === 'TR-2619') {
     const extras = rng.int(1, 3);
     for (let i = 0; i < extras; i++) {
-      const d = rng.pick(activeDrafts);
+      const d = rng.pick(isMatured(t) ? redeemDrafts : activeDrafts);
       if (!eligible(d, t)) continue;
       const st = rng.next() < 0.55 ? 'Rejected' : 'Cancelled';
       addSub(d.inv.id, t, roundTo(rng.range(20_000, 180_000), 1000), requestDate(t, d.firstDeposit), st);
     }
   }
 }
+
+// ---- Secondary trades ---------------------------------------------------------------------
+
+/*
+ * Trades follow the plan (date, seller, buyer, size, price) but must be held: if the seller does not hold enough of
+ * the planned tranche on the trade date, the trade moves to the seller's largest holding in another issued, unmatured
+ * tranche, and the size is capped at what they hold. Planned pairs (linked accounts, the price move, the overspend)
+ * keep their seller and buyer.
+ */
+const holdKey = (i: string, t: string) => `${i}|${t}`;
+const tradable = (t: Tranche, d: string) => t.issueDate <= d && t.maturityDate > AS_OF && (t.stage === 'Issued / Settled' || t.stage === 'Closed');
+const built: Trade[] = [];
+{
+  const held = new Map<string, number>();
+  const plan = [...TRADE_PLAN].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const holdingAt = (inv: string, tr: string, d: string) => subs.filter((s) => s.investorId === inv && s.trancheId === tr && s.status === 'Allocated' && trancheById0.get(tr)!.issueDate <= d)
+    .reduce((a, s) => a + s.amount, 0) + (held.get(holdKey(inv, tr)) ?? 0);
+  for (const p of plan) {
+    let tr = p.trancheId;
+    if (!tradable(trancheById0.get(tr)!, p.date) || holdingAt(p.sellerId, tr, p.date) < p.face) {
+      const options = TRANCHES.filter((t) => tradable(t, p.date)).map((t) => ({ id: t.id, h: holdingAt(p.sellerId, t.id, p.date) })).filter((o) => o.h >= 10_000).sort((a, b) => b.h - a.h);
+      if (!options.length) continue;
+      tr = options[0].id;
+    }
+    const face = Math.min(p.face, roundTo(holdingAt(p.sellerId, tr, p.date), 10_000) > holdingAt(p.sellerId, tr, p.date) ? Math.floor(holdingAt(p.sellerId, tr, p.date) / 10_000) * 10_000 : roundTo(holdingAt(p.sellerId, tr, p.date), 10_000));
+    if (face < 10_000) continue;
+    held.set(holdKey(p.sellerId, tr), (held.get(holdKey(p.sellerId, tr)) ?? 0) - face);
+    held.set(holdKey(p.buyerId, tr), (held.get(holdKey(p.buyerId, tr)) ?? 0) + face);
+    built.push({ ...p, trancheId: tr, face });
+  }
+}
+export const TRADES: Trade[] = built.sort((a, b) => a.id.localeCompare(b.id));
 
 // ---- Wallet transactions ----------------------------------------------------------------
 
@@ -263,6 +351,13 @@ for (const d of drafts) {
   }
 
   let withdrawn = 0;
+  if (d.redeem && d.cat.kind === 'funded' && returns > 0) {
+    // Redeemed and did not roll over: most of the maturity proceeds go back to the bank.
+    const last = allocated.map((s) => trancheById.get(s.trancheId)!.maturityDate).sort().pop()!;
+    const amt = roundTo(returns * rng.range(0.85, 1), 500);
+    withdrawn += amt;
+    addTxn({ investorId: d.inv.id, type: 'Withdrawal', amount: amt, date: addDays(last, rng.int(2, 9)), status: 'Completed', note: 'To registered bank account' });
+  }
   if (WITHDRAWERS.has(d.inv.id)) {
     const n = rng.int(1, 2);
     for (let i = 0; i < n; i++) {
@@ -281,7 +376,9 @@ for (const d of drafts) {
         ? roundTo(rng.range(40_000, 900_000), 100)
         : roundTo(rng.range(500, tier === 'large' ? 160_000 : 40_000), 100);
 
-  const outflow = [...allocated, ...pending].reduce((a, s) => a + s.amount, 0) + withdrawn;
+  // Secondary trades settle through the wallet too (TRD-025 is the planted overspend, so it is left unfunded).
+  const tradeNet = built.filter((t) => t.id !== 'TRD-025').reduce((a, t) => a + (t.buyerId === d.inv.id ? tradeCash(t) : 0) - (t.sellerId === d.inv.id ? tradeCash(t) : 0), 0);
+  const outflow = [...allocated, ...pending].reduce((a, s) => a + s.amount, 0) + withdrawn + tradeNet;
   const needed = Math.max(5_000, outflow + walletTarget - returns);
 
   const parts = Math.min(6, Math.max(1, Math.round(needed / 400_000)) + rng.int(0, 2));
@@ -298,21 +395,21 @@ for (const d of drafts) {
 
 // Failed top-ups (final status) and pending top-ups (excluded from failed counts).
 const FAILED: [string, number, string, string][] = [
-  ['INV-1007', 750_000, '2026-10-19', 'Bank rejected: payer name does not match account holder'],
-  ['INV-1029', 48_000, '2026-10-14', 'FPX session timed out'],
-  ['INV-1041', 120_000, '2026-10-09', 'Exceeded bank daily transfer limit'],
-  ['INV-1089', 9_500, '2026-10-21', 'Insufficient funds at source bank'],
-  ['INV-1091', 15_000, '2026-10-02', 'FPX session timed out'],
-  ['INV-1013', 260_000, '2026-09-24', 'Exceeded bank daily transfer limit'],
-  ['INV-1067', 30_000, '2026-09-12', 'Payment gateway error'],
-  ['INV-1121', 5_000, '2026-08-28', 'Insufficient funds at source bank'],
-  ['INV-1131', 75_000, '2026-10-20', 'Bank rejected: account type not supported'],
+  ['INV-1007', 750_000, '2026-12-04', 'Bank rejected: payer name does not match account holder'],
+  ['INV-1029', 48_000, '2026-11-29', 'FPX session timed out'],
+  ['INV-1041', 120_000, '2026-11-24', 'Exceeded bank daily transfer limit'],
+  ['INV-1089', 9_500, '2026-12-06', 'Insufficient funds at source bank'],
+  ['INV-1091', 15_000, '2026-11-17', 'FPX session timed out'],
+  ['INV-1013', 260_000, '2026-11-09', 'Exceeded bank daily transfer limit'],
+  ['INV-1067', 30_000, '2026-10-28', 'Payment gateway error'],
+  ['INV-1121', 5_000, '2026-10-13', 'Insufficient funds at source bank'],
+  ['INV-1131', 75_000, '2026-12-05', 'Bank rejected: account type not supported'],
 ];
 for (const [investorId, amount, date, note] of FAILED) addTxn({ investorId, type: 'Top-up', amount, date, status: 'Failed', note });
 for (const [investorId, amount, date] of [
-  ['INV-1035', 60_000, '2026-10-22'],
-  ['INV-1101', 12_000, '2026-10-23'],
-  ['INV-1131', 25_000, '2026-10-22'],
+  ['INV-1035', 60_000, '2026-12-07'],
+  ['INV-1101', 12_000, '2026-12-08'],
+  ['INV-1131', 25_000, '2026-12-07'],
 ] as const) {
   addTxn({ investorId, type: 'Top-up', amount, date, status: 'Pending', note: 'Awaiting bank confirmation' });
 }
@@ -320,25 +417,25 @@ for (const [investorId, amount, date] of [
 // Account-behaviour signals for the Account alerts card (synthetic):
 // money in and straight back out without investing, and one deposit far above an investor's usual size.
 for (const [investorId, inAmt, inDate, outAmt, outDate] of [
-  ['INV-1133', 180_000, '2026-10-06', 175_000, '2026-10-09'],
-  ['INV-1125', 95_000, '2026-09-29', 95_000, '2026-10-02'],
+  ['INV-1133', 180_000, '2026-11-21', 175_000, '2026-11-24'],
+  ['INV-1125', 95_000, '2026-11-14', 95_000, '2026-11-17'],
 ] as const) {
   addTxn({ investorId, type: 'Top-up', amount: inAmt, date: inDate, status: 'Successful', note: 'FPX online banking' });
   addTxn({ investorId, type: 'Withdrawal', amount: outAmt, date: outDate, status: 'Completed', note: 'To registered bank account' });
 }
-addTxn({ investorId: 'INV-1059', type: 'Top-up', amount: 560_000, date: '2026-10-15', status: 'Successful', note: 'DuitNow transfer' });
+addTxn({ investorId: 'INV-1059', type: 'Top-up', amount: 560_000, date: '2026-11-30', status: 'Successful', note: 'DuitNow transfer' });
 
 // Anomalies for the Account alerts card (synthetic). The platform should have blocked most of these,
 // so each one points to a control or ledger fault. The rules live in lib/selectors/activity.ts.
 // Money moved before verification: KYC not done (INV-1157) and AML not done (INV-1151).
-addTxn({ investorId: 'INV-1157', type: 'Top-up', amount: 20_000, date: '2026-10-17', status: 'Successful', note: 'FPX online banking' });
-addTxn({ investorId: 'INV-1151', type: 'Top-up', amount: 50_000, date: '2026-10-20', status: 'Successful', note: 'DuitNow transfer' });
+addTxn({ investorId: 'INV-1157', type: 'Top-up', amount: 20_000, date: '2026-12-02', status: 'Successful', note: 'FPX online banking' });
+addTxn({ investorId: 'INV-1151', type: 'Top-up', amount: 50_000, date: '2026-12-05', status: 'Successful', note: 'DuitNow transfer' });
 // Withdrawal two days after a bank-account change that is still pending review.
-addTxn({ investorId: 'INV-1001', type: 'Withdrawal', amount: 120_000, date: '2026-10-20', status: 'Completed', note: 'To newly added bank account' });
+addTxn({ investorId: 'INV-1001', type: 'Withdrawal', amount: 120_000, date: '2026-12-05', status: 'Completed', note: 'To newly added bank account' });
 // Withdrawal while the account is under review (also a week after a bank-account change).
-addTxn({ investorId: 'INV-1007', type: 'Withdrawal', amount: 250_000, date: '2026-10-21', status: 'Completed', note: 'To newly added bank account' });
+addTxn({ investorId: 'INV-1007', type: 'Withdrawal', amount: 250_000, date: '2026-12-06', status: 'Completed', note: 'To newly added bank account' });
 // Dormant since June, then a large top-up.
-addTxn({ investorId: 'INV-1085', type: 'Top-up', amount: 150_000, date: '2026-10-22', status: 'Successful', note: 'Bank transfer' });
+addTxn({ investorId: 'INV-1085', type: 'Top-up', amount: 150_000, date: '2026-12-07', status: 'Successful', note: 'Bank transfer' });
 
 // Money-in channel: bank transfers are credited manually by the back office; FPX and DuitNow are automated.
 for (const t of txns) {
@@ -358,7 +455,7 @@ txns.sort((a, b) => (a.date < b.date ? -1 : 1));
 const ISSUE_NOTES: Record<string, string[]> = {
   'INV-1007': ['High-value top-up failed (payer name mismatch). Source-of-funds check requested.'],
   'INV-1041': ['Repeated top-up failures due to bank transfer limit.'],
-  'INV-1131': ['Top-up rejected: unsupported account type. Investor contacted 21 Oct.'],
+  'INV-1131': ['Top-up rejected: unsupported account type. Investor contacted 6 Dec.'],
 };
 
 for (const d of drafts) {
@@ -400,6 +497,6 @@ for (const d of drafts) {
 export const INVESTORS: Investor[] = drafts.map((d) => d.inv);
 
 /** Date each account was put under review (synthetic). Money movements or trades after it should have been blocked. */
-export const UNDER_REVIEW_SINCE: Record<string, string> = { 'INV-1007': '2026-10-19' };
+export const UNDER_REVIEW_SINCE: Record<string, string> = { 'INV-1007': '2026-12-04' };
 export const SUBSCRIPTIONS: Subscription[] = subs;
 export const TRANSACTIONS: Transaction[] = txns;

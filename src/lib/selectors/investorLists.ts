@@ -12,7 +12,7 @@ import { FUNNEL_STAGES, allInvestorMetrics, bands, funnel, isKycIncomplete, isAm
  */
 export function resolveInvestorList(key: string, ctx: { thresholds: Thresholds; bands: Bands; period: Range }): { title: string; ids: string[] } {
   if (key === 'group:verified') {
-    return { title: 'Active investors (fully verified)', ids: verifiedInvestors().map((i) => i.id) };
+    return { title: 'Fully verified investors', ids: verifiedInvestors().map((i) => i.id) };
   }
   if (key.startsWith('group:')) {
     const g = key.slice(6);

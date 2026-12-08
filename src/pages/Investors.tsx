@@ -81,7 +81,7 @@ export function InvestorsPage() {
         <HeroKpi compact icon={Users} tone="blue" label="Total subscriptions" value={rmShort(fin.successful)} spark={bars.subs}
           delta={cmpFin ? deltaPct(fin.successful, cmpFin.successful, subsLabel) : deltaPct(fin.successful, budgetSubs, 'vs budget')}
           info={`Successful subscriptions in tranches closed ${period.label}. Same card as the Executive Overview. Budget ${rmShort(budgetSubs)}.`} />
-        <HeroKpi compact icon={UsersRound} tone="violet" label="Active investors" value={int(act.length)} spark={bars.active}
+        <HeroKpi compact icon={UsersRound} tone="violet" label="Fully verified investors" value={int(act.length)} spark={bars.active}
           delta={deltaAbs(act.length, actPrev.length, period.compare ? subsLabel : cmp.label, true)}
           info="Fully verified investors (KYC and AML done, account approved). Same card as the Executive Overview." onClick={() => showList('group:verified')} />
         <HeroKpi compact icon={UserRoundCog} tone="amber" label="Onboarding incomplete" value={int(incomplete)} spark={bars.incomplete}
@@ -103,8 +103,8 @@ export function InvestorsPage() {
               {fun[0].count ? (
                 <>
                   <p className="mb-1 flex flex-wrap items-baseline gap-x-2 text-[13px] text-ink-2" data-testid="funnel-headline">
-                    <span className="num font-display text-[22px] font-semibold text-ink">{reached} of {fun[0].count}</span> hold tokens now
-                    <span className="font-semibold text-crit">· {fun[0].count - reached} stopped</span>
+                    <span className="num font-display text-[22px] font-semibold text-ink">{int(reached)} of {int(fun[0].count)}</span> hold tokens now
+                    <span className="font-semibold text-crit">· {int(fun[0].count - reached)} stopped</span>
                   </p>
                   <DropoffWaterfall stages={fun} onStop={(k) => showList(`funnel:${k}:${cohort}`)} />
                 </>

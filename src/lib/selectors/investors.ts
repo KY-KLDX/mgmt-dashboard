@@ -83,7 +83,7 @@ export const activeInvestors = (at = AS_OF) => allInvestorMetrics(at).filter((m)
 export const isKycIncomplete = (i: Investor, at = AS_OF) => !!i.onboardingStartedOn && i.onboardingStartedOn <= at && !(i.kycCompletedOn && i.kycCompletedOn <= at);
 export const isAmlIncomplete = (i: Investor, at = AS_OF) => !!i.kycCompletedOn && i.kycCompletedOn <= at && !(i.amlCompletedOn && i.amlCompletedOn <= at);
 export const isOnboarded = (i: Investor, at = AS_OF) => !!i.approvedOn && i.approvedOn <= at;
-/** Active investors (headline KPI): fully verified, i.e. KYC and AML done and the account approved by `at`. */
+/** Fully verified investors (headline KPI): fully verified, i.e. KYC and AML done and the account approved by `at`. */
 export const verifiedInvestors = (at = AS_OF) => INVESTORS.filter((i) => isOnboarded(i, at) && !!i.kycCompletedOn && !!i.amlCompletedOn);
 export const onboardingAge = (i: Investor) => daysBetween(i.registeredOn, AS_OF);
 

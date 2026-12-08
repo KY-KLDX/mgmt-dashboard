@@ -8,7 +8,7 @@ import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
 import { SearchInput, Select, Tabs } from '../components/ui/Primitives';
 import { Panel } from '../components/ui/Showcase';
-import { AS_OF } from '../data/asOf';
+import { AS_OF, AS_OF_LABEL } from '../data/asOf';
 import { ISSUERS } from '../data/issuers';
 import { dateShort, pct, rm } from '../lib/format';
 import { issuerShort, type TrancheStats } from '../lib/selectors/finance';
@@ -203,7 +203,7 @@ export function FinanceTables({ stats, flows, records, setRecords, invRecords, s
       if (!ops.length) return;
       setHistory((h) => [...h, { records, invRecords, log }]);
       const r = { ...records }; const ir = { ...invRecords };
-      const at = `23 Oct 2026, ${new Date().toTimeString().slice(0, 5)}`;
+      const at = `${AS_OF_LABEL.split(',')[0]}, ${new Date().toTimeString().slice(0, 5)}`;
       ops.forEach((o) => { if (o.type === 'entry') r[o.key] = [...(r[o.key] ?? []), o.entry]; else ir[o.id] = o.rec; });
       setRecords(r); setInvRecords(ir);
       setLog([...log, ...ops.map((o) => ({ key: o.type === 'entry' ? o.key : o.id, at, tranche: o.tranche, field: o.field, was: o.was, now: o.now, by: 'Finance User (you)' }))]);
@@ -235,7 +235,7 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
   const [view, setView] = useState<'current' | 'historical' | 'all'>('current');
   const [q, setQ] = useState('');
   const [issuer, setIssuer] = useState('');
-  const [open, setOpen] = useState<Set<string>>(new Set(['TR-2602']));
+  const [open, setOpen] = useState<Set<string>>(new Set(['TR-2601']));
   const [tip, setTip] = useState<{ s: TrancheStats; x: number; y: number } | null>(null);
 
   const rows = stats.map((s) => buildRow(s, flows.get(s.tranche.id)!, inv.filter((i) => i.inv.trancheId === s.tranche.id), holds.has(s.tranche.id), fees.get(s.tranche.id)))
@@ -414,7 +414,7 @@ function ScheduleCells({ row, n, r, change, onEdit }: { row: SRow; n: number; r:
     <>
       <td className={`${STD} num w-10 text-ink-3`}>{n}</td>
       <td className={`${STD} num whitespace-nowrap`}><span className={!done && d < 0 ? 'font-semibold text-crit' : !done && d <= 10 ? 'font-semibold text-warn' : ''}>{fmtD(row.due)}</span></td>
-      <td className={`${STD} whitespace-nowrap`}>{row.item}{change && <span className="block text-[11px] text-ink-3">Updated {change.at.replace('23 Oct 2026, ', '23 Oct, ')} by {change.by.replace(' (you)', '')}</span>}</td>
+      <td className={`${STD} whitespace-nowrap`}>{row.item}{change && <span className="block text-[11px] text-ink-3">Updated {change.at.replace(/ \d{4}, /, ', ')} by {change.by.replace(' (you)', '')}</span>}</td>
       <td className={`${STD} num whitespace-nowrap text-right`}>{rm(amountDue)}</td>
       <td className={`${STD} num whitespace-nowrap text-right`}>{got}</td>
       <td className={`${STD} num whitespace-nowrap`}>{date ? fmtD(date) : <span className="text-ink-3">—</span>}</td>

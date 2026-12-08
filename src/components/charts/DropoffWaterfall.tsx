@@ -1,4 +1,5 @@
 import { useWidth } from '../../hooks/useWidth';
+import { int } from '../../lib/format';
 import type { FunnelStage } from '../../lib/selectors/investors';
 
 /** What a person who stopped between stage k-1 and k did not do. */
@@ -24,14 +25,14 @@ export function DropoffWaterfall({ stages, onStop }: { stages: FunnelStage[]; on
     ...losses.map((l) => ({ label: STEP[l.k] ?? stages[l.k + 1].stage, hi: l.hi, lo: l.lo, kind: isTop(l.n) ? ('top' as const) : ('loss' as const), n: l.n, k: l.k })),
     { label: 'Holding', hi: end, lo: 0, kind: 'total' as const, n: end, k: stages.length - 1 },
   ];
-  const H = 236, L = 28, B = 38, T = 20;
+  const H = 236, L = 40, B = 38, T = 20;
   const max = Math.max(10, Math.ceil(start / 10) * 10);
   const step = (W - L) / cols.length;
   const bw = Math.min(44, step * 0.62);
   const narrow = step < 74;
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
   const x = (i: number) => L + step * (i + 0.5);
-  const ticks = [0, max / 2, max];
+  const ticks = [0, Math.round(max / 2), max];
 
   return (
     <div ref={ref} className="w-full">
@@ -39,7 +40,7 @@ export function DropoffWaterfall({ stages, onStop }: { stages: FunnelStage[]; on
         {ticks.map((v) => (
           <g key={v}>
             <line x1={L} x2={W} y1={y(v)} y2={y(v)} stroke="rgb(var(--line))" />
-            <text x={L - 6} y={y(v) + 4} textAnchor="end" className="fill-ink-3 text-[11px]">{v}</text>
+            <text x={L - 6} y={y(v) + 4} textAnchor="end" className="fill-ink-3 text-[11px]">{int(v)}</text>
           </g>
         ))}
         {cols.map((c, i) => {
@@ -59,7 +60,7 @@ export function DropoffWaterfall({ stages, onStop }: { stages: FunnelStage[]; on
                 <rect x={x(i) - step / 2} y={T} width={step} height={H - T - B} fill="transparent" />
               </g>
               <text x={x(i)} y={y(c.hi) - 6} textAnchor="middle" className={`text-[12px] font-semibold ${c.kind === 'total' ? 'fill-ink' : c.n === 0 ? 'fill-ink-3' : 'fill-crit'}`}>
-                {c.kind === 'total' ? c.n : c.n ? `−${c.n}` : '0'}
+                {c.kind === 'total' ? int(c.n) : c.n ? `−${int(c.n)}` : '0'}
               </text>
               <text x={narrow && i === 0 ? x(i) - bw / 2 : narrow && i === cols.length - 1 ? x(i) + bw / 2 : x(i)} y={H - B + 16 + (narrow && i % 2 ? 14 : 0)} textAnchor={narrow && i === 0 ? 'start' : narrow && i === cols.length - 1 ? 'end' : 'middle'} className={`fill-ink-3 ${narrow ? 'text-[10.5px]' : 'text-[11.5px]'}`}>{c.label}</text>
             </g>

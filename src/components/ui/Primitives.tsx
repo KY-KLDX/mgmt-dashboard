@@ -226,7 +226,7 @@ export function Pager({ page, pages, setPage, total, size, label }: { page: numb
   const btn = 'inline-flex h-7 w-7 items-center justify-center rounded-md border border-line text-ink-2 hover:bg-sunken hover:text-ink disabled:pointer-events-none disabled:opacity-40';
   return (
     <nav aria-label={label} className="flex items-center gap-2 text-[12.5px] text-ink-2" data-testid="pager">
-      <span className="num" aria-live="polite">{from}–{to} of {total}</span>
+      <span className="num" aria-live="polite">{from.toLocaleString('en-MY')}–{to.toLocaleString('en-MY')} of {total.toLocaleString('en-MY')}</span>
       <button type="button" className={btn} onClick={() => setPage(page - 1)} disabled={page === 0} aria-label="Previous page"><ChevronLeft size={15} aria-hidden /></button>
       <button type="button" className={btn} onClick={() => setPage(page + 1)} disabled={page >= pages - 1} aria-label="Next page"><ChevronRight size={15} aria-hidden /></button>
     </nav>

@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
-import { EmptyState } from './Primitives';
+import { EmptyState, Pager, usePaged } from './Primitives';
 
 export interface Column<T> {
   key: string;
@@ -13,7 +13,7 @@ export interface Column<T> {
   secondary?: boolean;
 }
 
-export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, empty, maxHeight, caption, selectedKey, dense = false }: {
+export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, empty, maxHeight, caption, selectedKey, dense = false, pageSize }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (r: T) => string;
@@ -24,6 +24,8 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, e
   caption: string;
   selectedKey?: string | null;
   dense?: boolean;
+  /** Rows per page; a pager appears under the table when there are more. */
+  pageSize?: number;
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
   const sorted = useMemo(() => {
@@ -37,6 +39,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, e
       return sort.dir === 'asc' ? r : -r;
     });
   }, [rows, sort, columns]);
+  const paged = usePaged(sorted, pageSize ?? Number.MAX_SAFE_INTEGER, `${rows.length}|${sort?.key}|${sort?.dir}`);
 
   const toggle = (key: string) =>
     setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' }));
@@ -68,7 +71,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, e
           </tr>
         </thead>
         <tbody>
-          {sorted.map((r) => {
+          {paged.rows.map((r) => {
             const k = rowKey(r);
             const sel = selectedKey === k;
             return (
@@ -87,6 +90,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, e
           })}
         </tbody>
       </table>
+      {pageSize && <div className="flex justify-end px-3 pb-1 pt-3"><Pager label={`${caption} pages`} {...paged} /></div>}
     </div>
   );
 }

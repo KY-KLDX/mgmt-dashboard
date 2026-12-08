@@ -218,7 +218,7 @@ export function OverviewPage() {
           delta={feeRevCmp !== null ? deltaPct(feeRev, feeRevCmp, cl) : deltaPct(feeRev, budgetRev, 'vs budget')}
           spark={feesByMonth(thresholds, TREND_MONTHS.slice(-7)).map((m) => m.total as number)} onClick={() => navigate({ page: 'finance' })}
           info="All fee types earned: distribution, application & legal DD, listing & custody, payment & service, delisting." />
-        <HeroKpi icon={UsersRound} tone="violet" label="Active investors" value={int(act.length)}
+        <HeroKpi icon={UsersRound} tone="violet" label="Fully verified investors" value={int(act.length)}
           delta={deltaAbs(act.length, verifiedInvestors(cmp.at).length, period.compare ? cl : cmp.label, true)}
           spark={investorSpark} onClick={() => navigate({ page: 'investors' })}
           info="Fully verified investors (KYC and AML done, account approved), whether or not they hold a subscription now." />

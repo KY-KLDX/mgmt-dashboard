@@ -2,12 +2,12 @@
  * Reconciliation checks for the synthetic dataset. Run with `npm run verify:data`.
  * Each check mirrors a data-consistency rule from the prototype brief.
  */
-import { AS_OF, TREND_MONTHS } from '../src/data/asOf';
+import { AS_OF, TREND_MONTHS, addDays, daysBetween } from '../src/data/asOf';
 import { GOVERNANCE } from '../src/data/governance';
 import { PROFILE_CHANGES } from '../src/data/profileChanges';
 import { levelOf, riskProfileFor } from '../src/data/riskProfiles';
 import { allActivity, investorExceptions } from '../src/lib/selectors/activity';
-import { INVESTORS, SUBSCRIPTIONS, TRANSACTIONS, UNDER_REVIEW_SINCE } from '../src/data/investors';
+import { INVESTORS, REDEEM_IDS, SUBSCRIPTIONS, TARGETS, TRANSACTIONS, UNDER_REVIEW_SINCE } from '../src/data/investors';
 import { ISSUERS } from '../src/data/issuers';
 import { OBLIGATIONS } from '../src/data/obligations';
 import { CYBER_RISKS, INCIDENTS } from '../src/data/tech';
@@ -41,8 +41,19 @@ const check = (name: string, ok: boolean, detail = '') => {
 
 // Volumes required by the brief
 check('8–12 issuers', ISSUERS.length >= 8 && ISSUERS.length <= 12, `${ISSUERS.length}`);
-check('12–18 tranches', TRANCHES.length >= 12 && TRANCHES.length <= 18, `${TRANCHES.length}`);
-check('40–60 investors', INVESTORS.length >= 40 && INVESTORS.length <= 60, `${INVESTORS.length}`);
+check('20–30 tranches', TRANCHES.length >= 20 && TRANCHES.length <= 30, `${TRANCHES.length}`);
+check('Investor base matches the real scale (2,190 registered)', INVESTORS.length === TARGETS.registered, `${INVESTORS.length}`);
+check('490 fully verified as at the reporting date', verifiedInvestors(AS_OF).length === TARGETS.verified, `${verifiedInvestors(AS_OF).length}`);
+check('About 1,700 not fully verified', INVESTORS.length - verifiedInvestors(AS_OF).length === TARGETS.registered - TARGETS.verified);
+{
+  const matured = new Set(TRANCHES.filter((t) => t.stage === 'Matured').map((t) => t.id));
+  const redeemed = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' && matured.has(s.trancheId)).map((s) => s.investorId));
+  const ever = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated').map((s) => s.investorId));
+  const holdingNow = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' && !matured.has(s.trancheId) && TRANCHES.find((t) => t.id === s.trancheId)!.stage !== 'Upcoming').map((s) => s.investorId));
+  check('119 investors fully redeemed from a matured tranche', redeemed.size === TARGETS.redeemed && [...redeemed].every((id) => REDEEM_IDS.has(id)), `${redeemed.size}`);
+  check('About 70 redeemed investors rolled into a later tranche', Math.abs([...redeemed].filter((id) => holdingNow.has(id)).length - TARGETS.rolledOver) <= 3, `${[...redeemed].filter((id) => holdingNow.has(id)).length}`);
+  check('About 200 or fewer investors ever subscribed (allocated)', ever.size <= 200 && ever.size >= 185, `${ever.size}`);
+}
 check('≥10 issuer obligations', OBLIGATIONS.length >= 10, `${OBLIGATIONS.length}`);
 check('≥8 incidents', INCIDENTS.length >= 8, `${INCIDENTS.length}`);
 check('≥8 cyber risks', CYBER_RISKS.length >= 8, `${CYBER_RISKS.length}`);
@@ -107,15 +118,16 @@ check('Profile summaries hide bank/contact values', PROFILE_CHANGES.every((c) =>
 check('Activity feed covers every profile change', PROFILE_CHANGES.every((c) => allActivity().some((e) => e.id === c.id)));
 const ex = investorExceptions(th);
 check('Failed top-up exception counts last-30-day failures',
-  ex.find((e) => e.key === 'failed')!.count === TRANSACTIONS.filter((t) => t.type === 'Top-up' && t.status === 'Failed' && t.date >= '2026-09-23' && t.date <= AS_OF).length);
+  ex.find((e) => e.key === 'failed')!.count === TRANSACTIONS.filter((t) => t.type === 'Top-up' && t.status === 'Failed' && t.date >= addDays(AS_OF, -30) && t.date <= AS_OF).length);
 check('Bank-change alert lists every pending bank change', PROFILE_CHANGES.filter((c) => c.type === 'Bank account' && c.status === 'Pending review').every((c) => ex.find((e) => e.key === 'bank')!.ids.includes(c.investorId)));
 check('Every account-behaviour alert fires on the synthetic data', ['large', 'roundtrip', 'bank'].every((k) => ex.find((e) => e.key === k)!.count > 0));
 
 // Risk profile (synthetic AML/CDD)
 const risks = INVESTORS.map((i) => riskProfileFor(i.id));
-check('Every investor has exactly one risk rating', risks.every((r) => ['Pending', 'Low', 'Medium', 'High'].includes(r.level)) && risks.length === INVESTORS.length);
-check('Risk rating is Pending exactly when AML screening is not finished', INVESTORS.every((i) => (riskProfileFor(i.id).level === 'Pending') === (i.aml !== 'Completed')));
-check('Rated investors follow the factor score', risks.filter((r) => r.level !== 'Pending').every((r) => r.level === levelOf(r.factors)));
+check('Every investor has exactly one risk rating', risks.every((r) => ['Not screened', 'Pending', 'Low', 'Medium', 'High'].includes(r.level)) && risks.length === INVESTORS.length);
+check('Not screened exactly when KYC is not finished', INVESTORS.every((i) => (riskProfileFor(i.id).level === 'Not screened') === !i.kycCompletedOn));
+check('Risk rating is Pending exactly when KYC is done but AML screening is not finished', INVESTORS.every((i) => (riskProfileFor(i.id).level === 'Pending') === (!!i.kycCompletedOn && i.aml !== 'Completed')));
+check('Rated investors follow the factor score', risks.filter((r) => r.level !== 'Pending' && r.level !== 'Not screened').every((r) => r.level === levelOf(r.factors)));
 check('Only High risk needs review, and every High is pending or cleared', risks.every((r) => (r.level === 'High') === (r.review !== 'Not required')));
 
 // Privacy: no investor names are held in the dashboard data
@@ -139,7 +151,7 @@ const released = new Map(allocationTracker().map((r) => [r.tranche.id, r.release
 const flows = allTrancheStats(th).map((s) => ({ s, steps: workflow(s, released.get(s.tranche.id) ?? null).map((st) => stepState(st)) }));
 check('Every payment due before the reporting date is complete', flows.every((f) => f.steps.every((x) => x.step.kind === 'delist' || x.step.due >= AS_OF || x.done)));
 const shortSteps = flows.flatMap((f) => f.steps.filter((x) => x.step.kind === 'issuer' && !x.done && x.received > 0));
-check('Shortfall example: Meranti Note 1 issuer payment part-received', shortSteps.some((x) => x.step.key.startsWith('TR-2602') && (x.step.amount ?? 0) - x.received === 584_250), shortSteps.map((x) => `${x.step.key} short ${(x.step.amount ?? 0) - x.received}`).join(', '));
+check('Shortfall example: Cendana Note 1 maturity payment 85% received', shortSteps.some((x) => x.step.key.startsWith('TR-2601') && Math.abs((x.step.amount ?? 0) - x.received - (x.step.amount ?? 0) * 0.15) < 1), shortSteps.map((x) => `${x.step.key} short ${(x.step.amount ?? 0) - x.received}`).join(', '));
 check('Issuer receipts never exceed the amount due', flows.every((f) => f.steps.every((x) => x.step.kind !== 'issuer' || x.received <= (x.step.amount ?? 0))));
 const budgetSep = PNL.find((m) => m.month === '2026-09')!.budget;
 check('P&L revenue budget is on the all-fee basis (≥ 2× distribution budget scale)', budgetSep.revenue === 260_000 && budgetSep.ebitda === budgetSep.revenue - budgetSep.opex, `Sep budget RM ${budgetSep.revenue}`);
@@ -232,7 +244,11 @@ check('Anomaly: money moved before verification finds INV-1157 and INV-1151', an
 check('Anomaly: activity while under review is only by accounts under review, on or after the review date', an.restricted.length > 0 && an.restricted.every((m) => UNDER_REVIEW_SINCE[m.investorId] && m.date >= UNDER_REVIEW_SINCE[m.investorId]));
 check('Anomaly: spend exceeds wallet = TRD-025 by INV-1095', an.overspend.length === 1 && has(an.overspend, 'INV-1095', 'TRD-025-b'));
 check('Anomaly: withdrawal after bank change finds INV-1001 and INV-1007', ['INV-1001', 'INV-1007'].every((id) => an.bankWithdraw.some((m) => m.investorId === id)) && an.bankWithdraw.every((m) => m.kind === 'out'));
-check('Anomaly: dormant account spike finds INV-1085 only', an.dormant.length === 1 && an.dormant[0].investorId === 'INV-1085');
+check('Anomaly: dormant account spike finds INV-1085, and every hit had 120+ quiet days', an.dormant.some((m) => m.investorId === 'INV-1085') && an.dormant.every((m) => {
+  const prior = [...TRANSACTIONS.filter((t) => t.investorId === m.investorId && t.date < m.date && (t.status === 'Successful' || t.status === 'Completed')).map((t) => t.date),
+    ...SUBSCRIPTIONS.filter((s) => s.investorId === m.investorId && s.requestedOn < m.date).map((s) => s.requestedOn)].sort().pop();
+  return !!prior && daysBetween(prior, m.date) >= 120;
+}), an.dormant.map((m) => m.investorId).join(','));
 check('Anomaly alert counts = rule matches', (['unverified', 'restricted', 'overspend', 'bankWithdraw', 'dormant'] as const).every((k) => exAll.find((x) => x.key === k)!.count === an[k].length));
 const trendAll = feesByMonth(th, TREND_MONTHS);
 check('Finance product filter: Σ products = all products, every month and fee type', trendAll.every((row, i) => (['total', ...FEE_GROUPS.map((g) => g.key)] as string[]).every((k) => Math.abs(PRODUCTS.reduce((a, p) => a + (feesByMonth(th, TREND_MONTHS, p)[i][k] as number), 0) - (row[k] as number)) < 1)));

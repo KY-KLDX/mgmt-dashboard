@@ -1,7 +1,7 @@
 import { Check, ExternalLink, Link2, MessageSquarePlus } from 'lucide-react';
 import { DateField } from '../ui/DateField';
 import { useEffect, useState } from 'react';
-import { daysFromAsOf } from '../../data/asOf';
+import { AS_OF, daysFromAsOf } from '../../data/asOf';
 import { GOV_OUTCOMES, GOV_WORKFLOW, type GovItem, type GovStage } from '../../data/types';
 import { date, dateTime, relDays } from '../../lib/format';
 import { CLOSED_STAGES, govDueState, govOverdue } from '../../lib/selectors/ops';
@@ -58,7 +58,7 @@ export function GovernanceDrawer({ id, onClose }: { id: string; onClose: () => v
   };
   const applyStage = (st: GovStage) => {
     const closing = CLOSED_STAGES.includes(st);
-    update({ stage: st, completedOn: closing ? '2026-10-23' : null, readiness: closing ? 100 : g.readiness }, `Status changed from ${g.stage} to ${st}.`, `Status set to ${st}`);
+    update({ stage: st, completedOn: closing ? AS_OF : null, readiness: closing ? 100 : g.readiness }, `Status changed from ${g.stage} to ${st}.`, `Status set to ${st}`);
   };
   const onStage = (st: GovStage) => (SENSITIVE.includes(st) ? setPending(st) : applyStage(st));
   const due = govDueState(g);

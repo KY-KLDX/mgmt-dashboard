@@ -1,9 +1,9 @@
 import type { ISODate } from './types';
 
 /** Fixed synthetic reporting date, so all time-based figures are stable on every run. */
-export const AS_OF: ISODate = '2026-10-23';
+export const AS_OF: ISODate = '2026-12-08';
 export const AS_OF_TIME = '08:30';
-export const AS_OF_LABEL = '23 Oct 2026, 08:30 MYT';
+export const AS_OF_LABEL = '8 Dec 2026, 08:30 MYT';
 /** Financial year runs January to December. */
 export const FY_START: ISODate = '2026-01-01';
 

@@ -21,8 +21,10 @@ const ROWS: Row[] = [
   ['2026-07', 129_800, 37_400, 35_200, 15_600, 16_500, 6_400, 9_900, 1_600, 120_000, 3_800_000],
   ['2026-08', 131_500, 40_300, 35_900, 17_200, 16_500, 7_100, 9_900, 1_600, 125_000, 3_950_000],
   ['2026-09', 131_500, 36_800, 36_400, 21_900, 16_500, 6_800, 10_200, 1_600, 130_000, 4_100_000],
+  ['2026-10', 133_200, 42_600, 36_900, 19_400, 16_500, 7_300, 10_200, 1_600, 135_000, 4_250_000],
+  ['2026-11', 133_200, 47_900, 37_300, 23_100, 16_500, 8_200, 10_400, 1_500, 140_000, 4_400_000],
   // Month in progress: budget only. Month-end P&L is not yet closed.
-  ['2026-10', 0, 0, 0, 0, 0, 0, 0, 0, 135_000, 4_250_000],
+  ['2026-12', 0, 0, 0, 0, 0, 0, 0, 0, 145_000, 4_550_000],
 ];
 
 /**
@@ -57,14 +59,14 @@ export const PNL: PnlMonth[] = ROWS.map(([month, personnel, marketing, technolog
 }));
 
 /** Latest month for which month-end P&L has been closed. */
-export const LATEST_CLOSED_PNL_MONTH = '2026-09';
+export const LATEST_CLOSED_PNL_MONTH = '2026-11';
 
 /**
  * Revenue budget for the months after the last P&L row (synthetic, budget only): the trend continues at
  * +RM 5,000 a month on the distribution-only basis, then the same all-fee scaling. Kept out of PNL so the
  * P&L table and its closed-month logic are unchanged.
  */
-const FUTURE_BUDGET: [string, number][] = [['2026-11', 140_000], ['2026-12', 145_000]];
+const FUTURE_BUDGET: [string, number][] = [];
 
 /** Financial-year months (January to December 2026). */
 export const FY_MONTHS = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`);
