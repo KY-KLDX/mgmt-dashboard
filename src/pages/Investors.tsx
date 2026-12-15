@@ -35,7 +35,7 @@ const incompleteAt = (at: string) => INVESTORS.filter((i) => isKycIncomplete(i, 
 export function InvestorsPage() {
   const { period, openDrawer, thresholds, params, setParams } = useApp();
   const showList = (key: string) => {
-    setParams(params.layout ? { list: key, layout: params.layout } : { list: key });
+    setParams({ list: key });
     window.setTimeout(() => document.getElementById('investor-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   };
   const [cohort, setCohort] = useState<'period' | 'all'>('all');
@@ -164,15 +164,8 @@ export function InvestorsPage() {
             </div>
           </Panel>
         );
-        // Layout options for review (hidden ?layout=a|b|c|d). Default is the current layout until one is chosen.
-        const rows: Record<string, [ReactNode, number][][]> = {
-          a: [[[funnelPanel, 7], [activityPanel, 5]], [[payments, 5], [risk(true), 7]], [[alertsPanel(true), 12]]],
-          b: [[[funnelPanel, 5], [payments, 3], [risk(false), 4]], [[activityPanel, 6], [alertsPanel(true), 6]]],
-          c: [[[funnelPanel, 6], [activityPanel, 6]], [[payments, 3], [risk(false), 4], [alertsPanel(false), 5]]],
-          d: [[[funnelPanel, 8], [risk(false), 4]], [[activityPanel, 7], [payments, 5]], [[alertsPanel(true), 12]]],
-          current: [[[payments, 3], [risk(false), 4], [funnelPanel, 5]], [[activityPanel, 6], [alertsPanel(true), 6]]],
-        };
-        const layout = rows[params.layout ?? ''] ?? rows.current;
+        // Layout D (chosen 15 Dec): funnel (wide) · risk / activity · payments / alerts (full width).
+        const layout: [ReactNode, number][][] = [[[funnelPanel, 8], [risk(false), 4]], [[activityPanel, 7], [payments, 5]], [[alertsPanel(true), 12]]];
         return layout.map((row, r) => (
           <div key={r} className="grid grid-cols-1 gap-5 lg:grid-cols-2 xl:grid-cols-12" data-testid={`ops-row-${r}`}>
             {row.map(([node, span], c) => (

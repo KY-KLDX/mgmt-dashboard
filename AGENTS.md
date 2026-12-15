@@ -76,7 +76,7 @@ These follow the KLDX Fees & Charges schedule, using standard fees.
 - **Revenue target:** the P&L revenue budget, with P&L rows (costs and budget) to Dec 2026 in `src/data/pnl.ts` (synthetic; Oct and Nov closed, Dec budget only). It is company-wide: Finance's Revenue by fee type shows the target line only for **All products** (there is no budget per product).
 - **Onboarding funnel** (sequential; a step counts only if every earlier step was reached): Registered → Email verified → KYC → AML → Approved → Deposited → Invested (ever allocated or bought tokens; a top-up alone doesn't count) → Holding now. It opens on All investors. `emailVerifiedOn` is synthetic and derived without the PRNG.
 - **Anomaly alerts** (group "Anomalies", rules in `activity.ts`, planted cases in `src/data/investors.ts` and TRD-025): money moved before verification, activity while under review (`UNDER_REVIEW_SINCE`), spend exceeds wallet (the only negative wallet, INV-1095), withdrawal after bank change, dormant account spike (120+ days, RM 100k+).
-- **Layout:** Investor Ops row 1 = Upcoming payments (narrow) · Risk rating (compact, wider) · Onboarding funnel; row 2 = Recent activity · Account alerts. Value bands moved to Issuers → Investor AUM (with the Concentrated badge). Issuers' pace panel is "Subscription run-rate"; Who invests is a matrix of split squares, one per tranche.
+- **Layout:** Investor Ops uses option D (see Round 4 below). Value bands moved to Issuers → Investor AUM (with the Concentrated badge). Issuers' pace panel is "Subscription run-rate"; Who invests is a matrix of split squares, one per tranche.
 
 ## Real-scale dataset (8 Dec 2026)
 The investor base matches KLDX's approximate real scale (figures from the product owner, 8 Dec 2026). Targets live in `TARGETS` in `src/data/investors.ts` and are checked by `verify:data`:
@@ -94,7 +94,7 @@ The investor base matches KLDX's approximate real scale (figures from the produc
 - **Paging:** Activity and Account alerts show 6 rows per page (`usePaged` + `Pager` in `Primitives.tsx`); the page resets when the tab or period changes.
 - **Risk rating:** no Awaiting review list. Clicking a level or the ring opens a popover (up to 6 IDs, then "Show all in table"), reusing the `risk:<level>` / `risk:review` list keys.
 - **Subscription progress:** Groups menu (show/hide Current, Upcoming, Active; kept in `localStorage`, per viewer), search, product filter, sort (select or header click), product tags (`ProductTag`, fee palette).
-- **Layout options pending a decision:** `?layout=a|b|c|d` on `#/investors` (see `rows` in `Investors.tsx`). Keep one and delete the rest once the product owner picks.
+- **Investor Ops layout (decided 15 Dec, option D):** row 1 = Onboarding funnel (wide) · Risk rating; row 2 = Recent activity · Upcoming payments; row 3 = Account alerts, full width. The `?layout=` review options are removed.
 
 ## Open items / likely next steps
 - **Persist recorded payments and share them** with named editors, plus an audit log. This needs a store or backend, and access control.
