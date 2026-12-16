@@ -5,7 +5,7 @@ import { Bar, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, Responsiv
 import { TipBox } from '../components/charts/Charts';
 import { Tabs } from '../components/ui/Primitives';
 import { Panel } from '../components/ui/Showcase';
-import { AS_OF, FY_START, daysBetween, monthKey } from '../data/asOf';
+import { AS_OF, FY_START, daysBetween, monthKey, isMonthToDate } from '../data/asOf';
 import { FY_MONTHS, revenueBudget } from '../data/pnl';
 import { monthLabel, pct, rm, rmAxis, rmCompact } from '../lib/format';
 import { circulationByProduct, feesByMonth, revenueByProduct } from '../lib/selectors/fees';
@@ -17,7 +17,7 @@ export function revenueVsTarget(th: Parameters<typeof feesByMonth>[0]) {
   const rows = feesByMonth(th, FY_MONTHS).map((r) => ({
     month: r.month as string, label: monthLabel(r.month as string, false),
     revenue: (r.month as string) <= cur ? (r.total as number) : null,
-    budget: revenueBudget(r.month as string), current: r.month === cur,
+    budget: revenueBudget(r.month as string), current: isMonthToDate(r.month as string),
   }));
   const ytd = rows.reduce((a, r) => a + (r.revenue ?? 0), 0);
   const fyBudget = rows.reduce((a, r) => a + r.budget, 0);
@@ -34,7 +34,7 @@ export function RevenueTargetPanel() {
   const scale = Math.max(1, fc) * 1.04;
   return (
     <Panel icon={Coins} title="Revenue vs target" scope="snapshot"
-      info="All fees earned each month in 2026 against the monthly revenue budget from the P&L (December budget is a synthetic extension of the trend). December is month to date. Forecast = year to date ÷ months elapsed × 12.">
+      info="All fees earned each month in 2026 against the monthly revenue budget from the P&L (synthetic). Forecast = year to date ÷ months elapsed × 12.">
       <div className="px-6 pb-5">
         <div className="h-[220px]" role="img" aria-label={`Monthly revenue in 2026 against budget. ${rmCompact(ytd)} so far of ${rmCompact(fyBudget)} full-year target.`}>
           <ResponsiveContainer width="100%" height="100%">

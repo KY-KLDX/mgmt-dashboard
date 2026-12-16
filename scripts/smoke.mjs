@@ -52,13 +52,13 @@ check('Profile updates name the field only', await p.evaluate(() => document.bod
 check('Account alerts card replaces Priority exceptions', await p.getByText('Account alerts').first().isVisible());
 check('Risk card: no Awaiting review list', !(await p.locator('section', { hasText: 'Risk rating' }).first().innerText()).includes('Awaiting review'));
 await p.getByRole('button', { name: /^Pending review/ }).click(); await p.waitForTimeout(200);
-{ const t = await p.getByTestId('risk-popover').innerText(); check('Risk card: Pending review opens a popover with IDs and initials', /INV-\d{4} · [A-Z]{2,}/.test(t) && /Show all [\d,]+ in table/.test(t)); }
+{ const t = await p.getByTestId('risk-popover').innerText(); check('Risk card: Pending review opens a popover with IDs and names', /\d{5} · [A-Z][a-z]+/.test(t) && /Show (all [\d,]+ )?in table/.test(t)); }
 await p.keyboard.press('Escape'); await p.waitForTimeout(100);
 check('Risk popover closes on Escape', (await p.getByTestId('risk-popover').count()) === 0);
 await p.getByRole('button', { name: /need an enhanced review/ }).click(); await p.waitForTimeout(200);
 await p.getByTestId('risk-popover').getByRole('button', { name: /Show in table/ }).click(); await p.waitForTimeout(500);
 const riskText = await p.locator('#investor-table').innerText();
-check('Risk card "need review" filters the table to high-risk reviews', /High risk · awaiting review/.test(riskText) && /\b4 investors\b/.test(riskText), riskText.match(/[\d,]+ investors/)?.[0] ?? '');
+check('Risk card "need review" filters the table to high-risk reviews', /High risk · awaiting review/.test(riskText) && /\b3 investors\b/.test(riskText), riskText.match(/[\d,]+ investors/)?.[0] ?? '');
 {
   const alerts = p.locator('section', { hasText: 'Account alerts' }).first();
   check('Alerts list shows 6 per page', /1–6 of \d+/.test(await alerts.getByTestId('pager').innerText()) && (await alerts.locator('tbody tr').count()) === 6);
@@ -76,12 +76,12 @@ check('Risk card "need review" filters the table to high-risk reviews', /High ri
 await p.getByRole('button', { name: /Recent bank-account change/ }).click(); await p.waitForTimeout(500);
 const tableText = await p.locator('#investor-table').innerText();
 check('Alert row filters the investor table', /Recent bank-account change/.test(tableText) && /\b2 investors\b/.test(tableText), tableText.match(/[\d,]+ investors/)?.[0] ?? '');
-check('Investor table shows IDs only', /INV-1001/.test(tableText) && !/INV-\d{4} · /.test(tableText));
+check('Investor table shows the name with the account ID', /Amir Goh 1158/.test(tableText) && /63024/.test(tableText));
 const feedText = await p.locator('section', { hasText: 'Recent investor activity' }).first().innerText();
-check('Activity feed shows ID and initials', /INV-\d{4} · [A-Z]{2,}/.test(feedText));
+check('Activity feed shows ID and name', /\d{5} · [A-Z][a-z]+/.test(feedText));
 await p.locator('#investor-table').getByRole('button', { name: /Remove filter/ }).first().click(); await p.waitForTimeout(200);
-{ const t = (await p.locator('#investor-table').innerText()).match(/[\d,]+ investors/)?.[0]; check('Clearing the filter restores the full table', t === '2,190 investors', t ?? ''); }
-check('Investor table pages 25 rows at a time', (await p.locator('#investor-table tbody tr').count()) === 25 && /1–25 of 2,190/.test(await p.locator('#investor-table').getByTestId('pager').innerText()));
+{ const t = (await p.locator('#investor-table').innerText()).match(/[\d,]+ investors/)?.[0]; check('Clearing the filter restores the full table', t === '1,861 investors', t ?? ''); }
+check('Investor table pages 25 rows at a time', (await p.locator('#investor-table tbody tr').count()) === 25 && /1–25 of 1,861/.test(await p.locator('#investor-table').getByTestId('pager').innerText()));
 await p.getByRole('button', { name: /View all activity/ }).click(); await p.waitForTimeout(300);
 check('View all activity opens the full feed', (await p.locator('[role=dialog] h2').first().innerText()) === 'Investor activity');
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
@@ -149,7 +149,7 @@ const pos = p.locator('#payments');
 check('Pipeline: clicking a stage filters the table', (await pos.locator('tbody > tr.cursor-pointer').count()) === 2);
 await pos.getByRole('button', { name: 'Clear stage filter' }).click(); await p.waitForTimeout(200);
 const mer = pos.locator('tbody > tr', { hasText: 'TR-2601' }).first();
-check('Tranche position: Cendana Note 1 shows the issuer shortfall on the maturity payment', /RM 482,328 · P2 short/.test(await mer.innerText()) && /Await issuer P2/.test(await mer.innerText()));
+check('Tranche position: Cendana Note 1 shows the issuer shortfall on the maturity payment', /RM 587,538 · P2 short/.test(await mer.innerText()) && /Await issuer P2/.test(await mer.innerText()));
 const perm = pos.locator('tbody > tr', { hasText: 'TR-2621' }).first();
 check('Tranche position: Permata is not open yet and owes KLDX fees', /Not open yet/.test(await perm.innerText()) && /Owed RM 80,000/.test(await perm.innerText()));
 const sched = pos.locator('table').nth(1);
@@ -157,14 +157,14 @@ const issuerP2 = sched.locator('tbody tr', { hasText: 'Issuer' }).filter({ hasTe
 await issuerP2.getByRole('button', { name: /Record or edit/ }).click(); await p.waitForTimeout(100);
 await sched.getByLabel('Bank ref').fill(''); await sched.getByRole('button', { name: 'Save line' }).click(); await p.waitForTimeout(100);
 check('Schedule: saving without a bank ref is blocked', /bank \/ payment ref/i.test(await sched.getByRole('alert').innerText()));
-await sched.getByLabel('Total received').fill('3215520'); await sched.getByLabel('Bank ref').fill('MBB-261208-1111'); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
+await sched.getByLabel('Total received').fill('3916917.35'); await sched.getByLabel('Bank ref').fill('MBB-261231-1111'); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
 check('Schedule: recording the receipt moves the next action to paying investors', /Pay investors P2/.test(await mer.innerText()));
 await pos.getByRole('button', { name: 'Undo last change' }).click(); await p.waitForTimeout(250);
-check('Schedule: Undo restores the shortfall', /RM 482,328 · P2 short/.test(await mer.innerText()));
+check('Schedule: Undo restores the shortfall', /RM 587,538 · P2 short/.test(await mer.innerText()));
 
 // Phase 2: waterfall funnel, trading activity, alert tabs, upcoming payments, Issuers investors, Overview revenue
 await nav(/Investor Operations/); await p.waitForTimeout(400);
-check('Funnel: opens on All investors, headline counts who stopped', (await p.getByRole('tab', { name: 'All investors' }).getAttribute('aria-selected')) === 'true' && /[\d,]+ of 2,190 hold tokens now · [\d,]+ stopped/.test((await p.getByTestId('funnel-headline').innerText()).replace(/\s+/g, ' ')));
+check('Funnel: opens on All investors, headline counts who stopped', (await p.getByRole('tab', { name: 'All investors' }).getAttribute('aria-selected')) === 'true' && /[\d,]+ of 1,861 hold tokens now · [\d,]+ stopped/.test((await p.getByTestId('funnel-headline').innerText()).replace(/\s+/g, ' ')));
 { const f = await p.locator('section', { has: p.locator('h2', { hasText: 'Onboarding funnel' }) }).innerHTML(); check('Funnel: Email verified step and an Invest step before Holding', /Email not verified/.test(f) && /Never invested/.test(f)); }
 check('Risk rating says Pending review, not Pending (AML)', /Pending review/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Risk rating' }) }).innerText()) && !(await p.evaluate(() => document.body.innerText.includes('Pending (AML)'))));
 check('Value bands moved off Investor Operations', (await p.locator('h2', { hasText: 'Value bands' }).count()) === 0);
@@ -188,8 +188,10 @@ check('Issuers: Investor AUM (with concentration) and Subscription run-rate', /C
 const who = p.locator('section', { has: p.locator('h2', { hasText: 'Who invests' }) });
 const w1 = await who.innerText();
 await who.getByRole('tab', { name: 'By investors' }).click(); await p.waitForTimeout(150);
-check('Issuers: Who invests has one split square per tranche with subscribers (23) and toggles by investors', /Meranti Hartanah Development/.test(w1) && (await who.getByTestId('who-square').count()) === 23 && (await who.innerText()) !== w1);
-check('Issuers: Who invests shows no investor IDs', !/INV-\d{4}/.test(await who.innerText()));
+check('Issuers: Who invests has one split square per tranche with subscribers (29) and toggles by investors', /Meranti Hartanah Development/.test(w1) && (await who.getByTestId('who-square').count()) === 29 && (await who.innerText()) !== w1);
+check('Issuers: Who invests shows counts only (no investor IDs)', !/\b\d{5} · /.test(await who.innerText()));
+const prof = p.locator('section', { has: p.locator('h2', { hasText: 'Investor profile' }) });
+check('Issuers: Investor profile breaks down 493 fully verified investors and lists referrals', /493 investors/.test(await prof.innerText()) && (await prof.getByTestId('referrals').locator('li').count()) > 0);
 await nav(/Executive Overview/); await p.waitForTimeout(400);
 check('Overview: revenue vs target with year-to-date progress', /of RM [\d.]+m target this year/.test(await p.getByTestId('ytd-line').innerText()) && /forecast \d+%/.test(await p.getByTestId('ytd-line').innerText()));
 const prod = p.locator('section', { has: p.locator('h2', { hasText: 'By product' }) });

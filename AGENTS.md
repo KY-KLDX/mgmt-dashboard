@@ -4,7 +4,7 @@ Read this before changing anything. It records decisions made with the product o
 
 ## What this is
 A clickable **prototype** of the KLDX management dashboard (CEO / senior management, Finance, Operations).
-- It runs on **fixed synthetic data**, reported as at **8 Dec 2026, 08:30 MYT**. The financial year runs January to December. October and November 2026 are closed months; December is the month in progress.
+- It runs on **fixed synthetic data**, reported as at **31 Dec 2026, 08:30 MYT**. The financial year runs January to December. October to December 2026 are closed months (31 Dec is month-end, so nothing is "to date").
 - It has no backend, login or API.
 - **Stack:** React 18 · TypeScript (strict, `noUnusedLocals`) · Vite 5 · Tailwind 3 with CSS-variable colour tokens (`src/index.css`, light and dark) · Recharts 2 · lucide-react.
 - **State:** a React context and reducer in `src/state/AppState.tsx`. Page filters live in the URL hash.
@@ -15,14 +15,14 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm ci` | Install |
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
-| `npm run verify:data` | 118 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 78 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run verify:data` | 123 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 79 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
 
 ## Hard rules
-1. **Privacy.** The data holds **no investor names**, only ID and initials (`INV-1017 · SFO`). The full investor table shows **IDs only**. Never add names, emails or phone numbers, not even synthetic ones.
+1. **Privacy.** Investors are shown by **account ID and full name** (`79702 · Irfan Goh 1116`), on screen and in exports. The product owner decided this on 15 Dec 2026 to make comparisons easier while few people use the dashboard; the names are synthetic. **Never import or show** email, phone, IC / identification number, residential or postal address, postcode, date of birth or personal title: `scripts/import-investors.ts` drops them and `verify:data` fails if any reach `src/`. Do not commit the raw CSV exports. Revisit this rule before real data is connected; the dashboard link is shareable.
 2. **Every figure comes from a pure selector** in `src/lib/selectors/*`, so totals reconcile across pages. When you add or change a figure, add a check to `scripts/verify-data.ts`.
 3. **Synthetic data stays labelled.** Keep the "Synthetic data" badge, and never present a figure as real KLDX performance.
 4. **Charts:** no dual-axis charts.
@@ -69,28 +69,30 @@ These follow the KLDX Fees & Charges schedule, using standard fees.
 - **P&L revenue budget:** scaled to the all-fee level, about 2× the original budget (`src/data/pnl.ts`).
 
 ## Phase 2 additions (synthetic data model)
-- **Secondary trading:** 25 planned trades in `src/data/tradeRows.ts` (Aug–Dec 2026). `investors.ts` builds `TRADES` from that plan so a seller never sells more than they hold (it may move a trade to another tranche the seller holds); `src/data/trades.ts` re-exports it. and `src/data/linkedAccounts.ts` (2 linked-account groups, IDs only).
+- **Secondary trading:** 25 planned trades in `src/data/tradeRows.ts` (Aug–Dec 2026). `investors.ts` builds `TRADES` from that plan so a seller never sells more than they hold (it may move a trade to another tranche the seller holds); `src/data/trades.ts` re-exports it. and `src/data/linkedAccounts.ts` (2 linked-account groups, by account ID).
 - **Holdings** = allocated subscriptions + bought − sold (`src/lib/selectors/holdings.ts`). Trades net to zero per tranche, so tranche totals, fees and revenue don't move; current holders, value bands and AUM split do.
 - **Surveillance alerts** are derived from the trades (price move > 8% vs the previous trade in that tranche; linked accounts trading with each other), never hand-written.
 - **Upcoming payments** (Investor Operations) and Finance's "due in 30 days" KPI share one selector, `upcomingPayments` in `operations.ts`.
 - **Revenue target:** the P&L revenue budget, with P&L rows (costs and budget) to Dec 2026 in `src/data/pnl.ts` (synthetic; Oct and Nov closed, Dec budget only). It is company-wide: Finance's Revenue by fee type shows the target line only for **All products** (there is no budget per product).
 - **Onboarding funnel** (sequential; a step counts only if every earlier step was reached): Registered → Email verified → KYC → AML → Approved → Deposited → Invested (ever allocated or bought tokens; a top-up alone doesn't count) → Holding now. It opens on All investors. `emailVerifiedOn` is synthetic and derived without the PRNG.
-- **Anomaly alerts** (group "Anomalies", rules in `activity.ts`, planted cases in `src/data/investors.ts` and TRD-025): money moved before verification, activity while under review (`UNDER_REVIEW_SINCE`), spend exceeds wallet (the only negative wallet, INV-1095), withdrawal after bank change, dormant account spike (120+ days, RM 100k+).
+- **Anomaly alerts** (group "Anomalies", rules in `activity.ts`, planted cases in `src/data/investors.ts` and TRD-025): money moved before verification, activity while under review (`UNDER_REVIEW_SINCE`), spend exceeds wallet (the only negative wallet, 64598, from TRD-025), withdrawal after bank change, dormant account spike (120+ days, RM 100k+).
 - **Layout:** Investor Ops uses option D (see Round 4 below). Value bands moved to Issuers → Investor AUM (with the Concentrated badge). Issuers' pace panel is "Subscription run-rate"; Who invests is a matrix of split squares, one per tranche.
 
-## Real-scale dataset (8 Dec 2026)
-The investor base matches KLDX's approximate real scale (figures from the product owner, 8 Dec 2026). Targets live in `TARGETS` in `src/data/investors.ts` and are checked by `verify:data`:
-- **2,190 registered**, **490 fully verified**, about **1,700 not fully verified** (45 awaiting approval, 260 AML incomplete, 470 KYC incomplete, the rest registered only).
-- **About 195 ever allocated tokens** (the real figure is "200 or fewer"), **about 145 holding now**.
-- **119 fully redeemed** from a matured tranche; about **70 of them rolled over** into a later tranche (assumption: the split was not given).
-- **Amounts were kept** (tranche sizes, revenue, P&L), so the average ticket is larger per investor rather than more tranches.
-- The 58 hand-made investors (INV-1001 to INV-1173) carry the planted alerts; the rest are generated with a separate PRNG.
-- **Tranches:** TR-2610 to TR-2615 closed and issued in Oct–Nov 2026; TR-2602 matured on 18 Nov. TR-2616 to TR-2621 are live as at 8 Dec (closed awaiting issuance, fully subscribed, open, upcoming).
-- **Operational records** (obligations, governance, tech, issuer updates, profile changes, planted alerts) were moved forward 46 days with the reporting date, so their status relative to "today" is unchanged.
-- The investor table shows 25 rows per page.
+## Investor data from the database export (15 Dec 2026, as at 31 Dec 2026)
+The investor base comes from two Tableau exports supplied by the product owner (synthetic, modelled closely on the KLDX database): *Individual Investors* (1,861 rows) and *User Account Balances* (227 rows).
+- **Import:** `npx tsx scripts/import-investors.ts <investors.csv> <balances.csv>` writes `src/data/csvInvestors.ts` (allowed fields only; categorical values as list indexes). `src/data/csvPeople.ts` decodes it and tidies onboarding dates so each step follows the one before (the export has AML approvals dated before account creation).
+- **Statuses** come straight from the export: KYC (NEW / PENDING / REJECTED / APPROVED), AML (NEW / REJECTED / APPROVED), account active, and **Final Risk Rating** (the Risk rating card; no rating yet = Pending review; KYC not approved = Not screened). Fully verified = KYC and AML approved and account active (493). Investor type blank = "Not declared" (shown so; money splits treat it as Retail, but every investor with money declared a type).
+- **Money mapping** (the product owner was unsure about the columns, so this is an assumption to confirm): *Inital Token Amount* = first subscription; **total ever subscribed = the larger of Token Amount, Inital Token Amount and Token Value** (RM 163.75m, 192 investors); *Token Value* = held now (RM 63.91m, 149 investors); *Available Balance 1* = wallet. *Token Balance* is ignored (mostly 0, a few negative).
+- **Tranche split is synthetic** (`src/data/subscriptionPlan.ts`): each investor's subscriptions add up to their CSV total; what they hold in issued or closed, unmatured tranches equals their Token Value; the rest is in matured tranches, or, if they were approved too late for any matured tranche, pending in open tranches. Money only goes into tranches that closed at least 2 days after the investor's approval. **Tranche targets are derived** from what was raised ÷ the tranche's planned fill (`tranches.ts`); definitions are in `trancheSpecs.ts`.
+- **Extra tranches** so the money has a home: 2023–2024 notes (TR-2303, TR-2403, TR-2404) and three short-tenor 2026 trade notes, already repaid (TR-2630 to TR-2632).
+- **Wallets** are replayed in date order (`investors.ts`): a top-up arrives whenever money is needed, and the wallet ends at the export's available balance. Exceptions, both planted: 64598 (TRD-025 overspend) and 96074 (top-up while AML incomplete).
+- **Still synthetic:** email-verified dates, deposits and withdrawals, secondary trades, linked accounts, profile changes, failed or pending top-ups and the planted alert cases (re-attached to CSV investors with a similar profile).
+- **Revenue budget** is scaled to the new book: 4.7× the original distribution-only budget, subscriptions budget 2.5× (`src/data/pnl.ts`). December now has P&L actuals.
+- **Investor profile** (Issuers): counts by age group, gender, state, residence, net worth, income source, holding strategy, occupation, industry and investor type, plus referrals. Selectors: `profileBreakdown`, `referrals` in `src/lib/selectors/investors.ts`.
+- Trades change who holds what, so 155 investors hold tokens now (149 in the export) while the total held still equals Σ Token Value.
 
 ## Round 4 additions
-- **Downloads:** one icon button (`ExportMenu`) with CSV, Excel (.xlsx) and PDF, on Activity, Alerts, the investor table and Finance's tranche position. Writers are in-house in `src/lib/export.ts` (no dependency). Exports cover every row in the current tab/period/filters, not only the visible page. IDs and initials only.
+- **Downloads:** one icon button (`ExportMenu`) with CSV, Excel (.xlsx) and PDF, on Activity, Alerts, the investor table and Finance's tranche position. Writers are in-house in `src/lib/export.ts` (no dependency). Exports cover every row in the current tab/period/filters, not only the visible page. They carry account ID and name, never contact fields.
 - **Paging:** Activity and Account alerts show 6 rows per page (`usePaged` + `Pager` in `Primitives.tsx`); the page resets when the tab or period changes.
 - **Risk rating:** no Awaiting review list. Clicking a level or the ring opens a popover (up to 6 IDs, then "Show all in table"), reusing the `risk:<level>` / `risk:review` list keys.
 - **Subscription progress:** Groups menu (show/hide Current, Upcoming, Active; kept in `localStorage`, per viewer), search, product filter, sort (select or header click), product tags (`ProductTag`, fee palette).

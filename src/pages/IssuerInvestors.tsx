@@ -1,13 +1,14 @@
 // Issuers page, investor side: who holds the money, whether live tranches are on pace, and who invests per issuer.
-import { Gauge, PieChart, Wallet } from 'lucide-react';
+import { Gauge, PieChart, UserRoundSearch, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
-import { Tabs } from '../components/ui/Primitives';
+import { Select, Tabs } from '../components/ui/Primitives';
 import { Panel } from '../components/ui/Showcase';
 import { daysFromAsOf } from '../data/asOf';
 import { int, pct, rmCompact } from '../lib/format';
 import { issuerShort } from '../lib/selectors/finance';
-import { bands } from '../lib/selectors/investors';
+import { investorLabelById } from '../lib/identity';
+import { PROFILE_FIELDS, bands, profileBreakdown, referrals, type ProfileFieldKey, type ProfileScope } from '../lib/selectors/investors';
 import { WHO_CLASSES, sharesOf, subscriptionProgress, whoInvests, type ClassSplit } from '../lib/selectors/operations';
 import { useApp } from '../state/AppState';
 
@@ -150,6 +151,55 @@ export function WhoInvestsPanel() {
             );
           })}
         </ul>
+      </div>
+    </Panel>
+  );
+}
+
+/**
+ * Investor profile: who our investors are, from the database fields (counts only). Marketing and commercial use it
+ * to see the age, location, wealth and intent of the base. Plus the referral list (by ID and name).
+ */
+export function InvestorProfilePanel() {
+  const { openDrawer } = useApp();
+  const [field, setField] = useState<ProfileFieldKey>('ageGroup');
+  const [scope, setScope] = useState<ProfileScope>('verified');
+  const rows = profileBreakdown(field, scope);
+  const total = rows.reduce((a, r) => a + r.count, 0);
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  const refs = referrals();
+  return (
+    <Panel icon={UserRoundSearch} title="Investor profile" scope="snapshot"
+      info="Who our investors are, from the profile fields in the investor database. Counts of investors only. Not provided = the field is blank, mostly accounts that have not started KYC. Long lists show the top 8, then Other."
+      actions={<Tabs label="Which investors" value={scope} onChange={setScope} tabs={[{ key: 'verified', label: 'Fully verified' }, { key: 'invested', label: 'Invested' }, { key: 'all', label: 'All registered' }]} />}>
+      <div className="grid grid-cols-1 gap-6 px-6 pb-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div>
+          <div className="mb-3 flex flex-wrap items-end gap-3">
+            <Select id="prof-field" label="Breakdown" value={field} onChange={(v) => setField(v as ProfileFieldKey)} options={PROFILE_FIELDS.map((f) => ({ value: f.key, label: f.label }))} />
+            <span className="num pb-1.5 text-[12.5px] text-ink-2">{int(total)} investors</span>
+          </div>
+          <ul className="space-y-2" data-testid="profile-rows">
+            {rows.map((r) => (
+              <li key={r.label} className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto] items-center gap-3 text-[13px]">
+                <span className={`truncate ${r.label === 'Not provided' || r.label === 'Other' ? 'text-ink-3' : 'text-ink-2'}`} title={r.label}>{r.label}</span>
+                <span className="h-3 overflow-hidden rounded-full bg-sunken"><span className="block h-full rounded-full bg-accent" style={{ width: `${(r.count / max) * 100}%`, opacity: r.label === 'Not provided' ? 0.35 : 1 }} /></span>
+                <span className="num whitespace-nowrap"><b>{int(r.count)}</b> <span className="text-ink-3">· {pct(total ? r.count / total : 0, 0)}</span></span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h3 className="mb-2 text-[12.5px] font-semibold text-ink">Referrals <span className="font-normal text-ink-3">· {refs.reduce((a, r) => a + r.referred.length, 0)} referred by {refs.length} investors</span></h3>
+          <ul className="space-y-2 text-[12.5px]" data-testid="referrals">
+            {refs.slice(0, 8).map((r) => (
+              <li key={r.referrer} className="flex items-start justify-between gap-3">
+                <button className="min-w-0 truncate text-left font-medium hover:text-accent" onClick={() => openDrawer({ kind: 'investor', id: r.referrer })}>{investorLabelById(r.referrer)}</button>
+                <span className="num whitespace-nowrap text-ink-2">{r.referred.length} referred</span>
+              </li>
+            ))}
+          </ul>
+          {refs.length > 8 && <p className="mt-2 text-[12px] text-ink-3">and {refs.length - 8} more. Each investor drawer shows who referred them.</p>}
+        </div>
       </div>
     </Panel>
   );

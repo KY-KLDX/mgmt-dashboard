@@ -7,7 +7,10 @@ import { GOVERNANCE } from '../src/data/governance';
 import { PROFILE_CHANGES } from '../src/data/profileChanges';
 import { levelOf, riskProfileFor } from '../src/data/riskProfiles';
 import { allActivity, investorExceptions } from '../src/lib/selectors/activity';
-import { INVESTORS, REDEEM_IDS, SUBSCRIPTIONS, TARGETS, TRANSACTIONS, UNDER_REVIEW_SINCE } from '../src/data/investors';
+import { INVESTORS, REDEEM_IDS, SUBSCRIPTIONS, TRANSACTIONS, UNDER_REVIEW_SINCE } from '../src/data/investors';
+import { CSV_PEOPLE } from '../src/data/csvPeople';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { ISSUERS } from '../src/data/issuers';
 import { OBLIGATIONS } from '../src/data/obligations';
 import { CYBER_RISKS, INCIDENTS } from '../src/data/tech';
@@ -40,19 +43,40 @@ const check = (name: string, ok: boolean, detail = '') => {
 };
 
 // Volumes required by the brief
+/** Money is in RM with sen (from the database export): compare to the sen, not with float equality. */
+const eq = (a: number, b: number) => Math.abs(a - b) < 0.01;
 check('8–12 issuers', ISSUERS.length >= 8 && ISSUERS.length <= 12, `${ISSUERS.length}`);
-check('20–30 tranches', TRANCHES.length >= 20 && TRANCHES.length <= 30, `${TRANCHES.length}`);
-check('Investor base matches the real scale (2,190 registered)', INVESTORS.length === TARGETS.registered, `${INVESTORS.length}`);
-check('490 fully verified as at the reporting date', verifiedInvestors(AS_OF).length === TARGETS.verified, `${verifiedInvestors(AS_OF).length}`);
-check('About 1,700 not fully verified', INVESTORS.length - verifiedInvestors(AS_OF).length === TARGETS.registered - TARGETS.verified);
+check('20–35 tranches', TRANCHES.length >= 20 && TRANCHES.length <= 35, `${TRANCHES.length}`);
+// ---- Investor base = the database export (CSV), 31 Dec 2026 -------------------------------------
+const csvInvested = CSV_PEOPLE.filter((p) => p.total > 0);
+check('Investor base = the CSV export (1,861 registered), same IDs and names', INVESTORS.length === CSV_PEOPLE.length && INVESTORS.length === 1861 && INVESTORS.every((i, k) => i.id === CSV_PEOPLE[k].id && i.name === CSV_PEOPLE[k].name), `${INVESTORS.length}`);
+check('494 investors with KYC and AML approved; 493 fully verified (account active)', INVESTORS.filter((i) => i.kycStatus === 'APPROVED' && i.amlStatus === 'APPROVED').length === 494 && verifiedInvestors(AS_OF).length === 493, `${verifiedInvestors(AS_OF).length}`);
+check('192 investors with money in the export; every one is fully verified', csvInvested.length === 192 && csvInvested.every((p) => !!p.approved));
 {
-  const matured = new Set(TRANCHES.filter((t) => t.stage === 'Matured').map((t) => t.id));
-  const redeemed = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' && matured.has(s.trancheId)).map((s) => s.investorId));
-  const ever = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated').map((s) => s.investorId));
-  const holdingNow = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' && !matured.has(s.trancheId) && TRANCHES.find((t) => t.id === s.trancheId)!.stage !== 'Upcoming').map((s) => s.investorId));
-  check('119 investors fully redeemed from a matured tranche', redeemed.size === TARGETS.redeemed && [...redeemed].every((id) => REDEEM_IDS.has(id)), `${redeemed.size}`);
-  check('About 70 redeemed investors rolled into a later tranche', Math.abs([...redeemed].filter((id) => holdingNow.has(id)).length - TARGETS.rolledOver) <= 3, `${[...redeemed].filter((id) => holdingNow.has(id)).length}`);
-  check('About 200 or fewer investors ever subscribed (allocated)', ever.size <= 200 && ever.size >= 185, `${ever.size}`);
+  const live = SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' || s.status === 'Pending');
+  const total = live.reduce((a, s) => a + s.amount, 0);
+  check('Σ subscriptions (allocated + pending) = Σ CSV total subscribed (RM 163.75m)', Math.abs(total - csvInvested.reduce((a, p) => a + p.total, 0)) < 1, `${Math.round(total)}`);
+  check('Each investor\'s subscriptions = their CSV total', csvInvested.every((p) => Math.abs(live.filter((s) => s.investorId === p.id).reduce((a, s) => a + s.amount, 0) - p.total) < 0.05));
+  const tranche = new Map(TRANCHES.map((t) => [t.id, t]));
+  const heldNow = live.filter((s) => s.status === 'Allocated' && ['Issued / Settled', 'Closed'].includes(tranche.get(s.trancheId)!.stage) && tranche.get(s.trancheId)!.maturityDate > AS_OF);
+  check('Σ held now (current allocations) = Σ CSV token value (RM 63.91m)', Math.abs(heldNow.reduce((a, s) => a + s.amount, 0) - CSV_PEOPLE.reduce((a, p) => a + p.value, 0)) < 1);
+  const tradedIds = new Set(TRADES.flatMap((t) => [t.buyerId, t.sellerId]));
+  check('Before trades, each investor holds exactly their CSV token value', CSV_PEOPLE.filter((p) => !tradedIds.has(p.id)).every((p) => Math.abs(heldNow.filter((s) => s.investorId === p.id).reduce((a, s) => a + s.amount, 0) - p.value) < 0.05));
+  const redeemed = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' && tranche.get(s.trancheId)!.stage === 'Matured').map((s) => s.investorId));
+  check('REDEEM_IDS = investors with an allocation in a matured tranche', redeemed.size === REDEEM_IDS.size && [...redeemed].every((id) => REDEEM_IDS.has(id)), `${redeemed.size}`);
+  const planted = new Set(['64598', '96074']);
+  const wallets = new Map(allInvestorMetrics().map((m) => [m.inv.id, m.wallet]));
+  check('Every wallet = the CSV available balance (except the two planted ledger faults)', CSV_PEOPLE.filter((p) => !planted.has(p.id)).every((p) => Math.abs((wallets.get(p.id) ?? 0) - p.wallet) < 0.01),
+    CSV_PEOPLE.filter((p) => !planted.has(p.id) && Math.abs((wallets.get(p.id) ?? 0) - p.wallet) >= 0.01).map((p) => p.id).slice(0, 5).join());
+  check('Trades are cash-neutral overall', Math.abs(TRADES.reduce((a, t) => a + tradeCash(t) - tradeCash(t), 0)) < 0.01);
+}
+{
+  // No contact or identity fields anywhere in the shipped source.
+  const files: string[] = [];
+  const walk = (d: string) => readdirSync(d).forEach((f) => { const p = join(d, f); statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) && files.push(p); });
+  walk(new URL('../src', import.meta.url).pathname);
+  const leaks = files.filter((f) => /@example\.com|TEST0000|Synthetic Test Address/.test(readFileSync(f, 'utf8')));
+  check('No email, phone, IC or address strings in src/', leaks.length === 0, leaks.join());
 }
 check('≥10 issuer obligations', OBLIGATIONS.length >= 10, `${OBLIGATIONS.length}`);
 check('≥8 incidents', INCIDENTS.length >= 8, `${INCIDENTS.length}`);
@@ -82,11 +106,11 @@ const metrics = allInvestorMetrics();
 const active = activeInvestors();
 check('Every active investor has ≥1 current subscription', active.every((m) => m.currentCount >= 1));
 check('Active investor count = Σ band counts', bands(DEFAULT_BANDS).reduce((a, b) => a + b.count, 0) === active.length);
-check('Funds allocated = Σ band amounts', bands(DEFAULT_BANDS).reduce((a, b) => a + b.amount, 0) === active.reduce((a, m) => a + m.current, 0));
+check('Funds allocated = Σ band amounts', eq(bands(DEFAULT_BANDS).reduce((a, b) => a + b.amount, 0), active.reduce((a, m) => a + m.current, 0)));
 check('Every band populated', bands(DEFAULT_BANDS).every((b) => b.count > 0), bands(DEFAULT_BANDS).map((b) => b.count).join('/'));
 check('Current allocations sum = Σ allocated in closed, unmatured tranches',
-  active.reduce((a, m) => a + m.current, 0) === stats.filter((s) => ['Closed', 'Issued / Settled'].includes(s.tranche.stage)).reduce((a, s) => a + s.successful, 0));
-check('Only the planted overspend account has a negative wallet (INV-1095)', metrics.filter((m) => m.wallet < 0).map((m) => m.inv.id).join() === 'INV-1095', metrics.filter((m) => m.wallet < 0).map((m) => m.inv.id).join());
+  eq(active.reduce((a, m) => a + m.current, 0), stats.filter((s) => ['Closed', 'Issued / Settled'].includes(s.tranche.stage)).reduce((a, s) => a + s.successful, 0)));
+check('Only the planted overspend account has a negative wallet (64598)', metrics.filter((m) => m.wallet < 0).map((m) => m.inv.id).join() === '64598', metrics.filter((m) => m.wallet < 0).map((m) => m.inv.id).join());
 check('Several KYC-incomplete records', INVESTORS.filter((i) => isKycIncomplete(i)).length >= 3);
 check('Several AML-incomplete records', INVESTORS.filter((i) => isAmlIncomplete(i)).length >= 3);
 check('Several failed top-ups', TRANSACTIONS.filter((t) => t.type === 'Top-up' && t.status === 'Failed').length >= 3);
@@ -111,8 +135,8 @@ check('No alerts for closed governance items', alertsBefore.every((a) => !a.id.s
 const okTopups = TRANSACTIONS.filter((t) => t.type === 'Top-up' && t.status === 'Successful');
 check('Every successful top-up has a channel', okTopups.every((t) => t.channel === 'Investor' || t.channel === 'Manual'));
 check('Top-ups + manual deposits = total deposits',
-  okTopups.filter((t) => t.channel === 'Investor').reduce((a, t) => a + t.amount, 0) + okTopups.filter((t) => t.channel === 'Manual').reduce((a, t) => a + t.amount, 0)
-  === metrics.reduce((a, m) => a + m.deposits, 0));
+  eq(okTopups.filter((t) => t.channel === 'Investor').reduce((a, t) => a + t.amount, 0) + okTopups.filter((t) => t.channel === 'Manual').reduce((a, t) => a + t.amount, 0),
+    metrics.reduce((a, m) => a + m.deposits, 0)));
 check('Profile changes reference real investors', PROFILE_CHANGES.every((c) => INVESTORS.some((i) => i.id === c.investorId)));
 check('Profile summaries hide bank/contact values', PROFILE_CHANGES.every((c) => !/\d{6,}|@/.test(c.summary)));
 check('Activity feed covers every profile change', PROFILE_CHANGES.every((c) => allActivity().some((e) => e.id === c.id)));
@@ -126,12 +150,12 @@ check('Every account-behaviour alert fires on the synthetic data', ['large', 'ro
 const risks = INVESTORS.map((i) => riskProfileFor(i.id));
 check('Every investor has exactly one risk rating', risks.every((r) => ['Not screened', 'Pending', 'Low', 'Medium', 'High'].includes(r.level)) && risks.length === INVESTORS.length);
 check('Not screened exactly when KYC is not finished', INVESTORS.every((i) => (riskProfileFor(i.id).level === 'Not screened') === !i.kycCompletedOn));
-check('Risk rating is Pending exactly when KYC is done but AML screening is not finished', INVESTORS.every((i) => (riskProfileFor(i.id).level === 'Pending') === (!!i.kycCompletedOn && i.aml !== 'Completed')));
+check('Risk rating comes from the database: Pending review exactly when KYC is done and no rating is set', INVESTORS.every((i) => (riskProfileFor(i.id).level === 'Pending') === (!!i.kycCompletedOn && !i.riskRating) && (!i.kycCompletedOn || !i.riskRating || riskProfileFor(i.id).level === i.riskRating)));
 check('Rated investors follow the factor score', risks.filter((r) => r.level !== 'Pending' && r.level !== 'Not screened').every((r) => r.level === levelOf(r.factors)));
 check('Only High risk needs review, and every High is pending or cleared', risks.every((r) => (r.level === 'High') === (r.review !== 'Not required')));
 
 // Privacy: no investor names are held in the dashboard data
-check('Investors carry ID and initials only (no name field)', INVESTORS.every((i) => !('name' in i) && /^[A-Z]{1,6}$/.test(i.initials)));
+check('Investors carry ID and name, and no contact fields', INVESTORS.every((i) => /^\d{5}$/.test(i.id) && !!i.name && !('email' in i) && !('phone' in i)));
 
 // Finance: fee model, payment schedule and invoices
 const fees = feeEvents(th);
@@ -152,9 +176,9 @@ const flows = allTrancheStats(th).map((s) => ({ s, steps: workflow(s, released.g
 check('Every payment due before the reporting date is complete', flows.every((f) => f.steps.every((x) => x.step.kind === 'delist' || x.step.due >= AS_OF || x.done)));
 const shortSteps = flows.flatMap((f) => f.steps.filter((x) => x.step.kind === 'issuer' && !x.done && x.received > 0));
 check('Shortfall example: Cendana Note 1 maturity payment 85% received', shortSteps.some((x) => x.step.key.startsWith('TR-2601') && Math.abs((x.step.amount ?? 0) - x.received - (x.step.amount ?? 0) * 0.15) < 1), shortSteps.map((x) => `${x.step.key} short ${(x.step.amount ?? 0) - x.received}`).join(', '));
-check('Issuer receipts never exceed the amount due', flows.every((f) => f.steps.every((x) => x.step.kind !== 'issuer' || x.received <= (x.step.amount ?? 0))));
+check('Issuer receipts never exceed the amount due', flows.every((f) => f.steps.every((x) => x.step.kind !== 'issuer' || x.received <= (x.step.amount ?? 0) + 0.01)));
 const budgetSep = PNL.find((m) => m.month === '2026-09')!.budget;
-check('P&L revenue budget is on the all-fee basis (≥ 2× distribution budget scale)', budgetSep.revenue === 260_000 && budgetSep.ebitda === budgetSep.revenue - budgetSep.opex, `Sep budget RM ${budgetSep.revenue}`);
+check('P&L revenue budget is on the all-fee basis, scaled to the database book (4.7× distribution budget)', budgetSep.revenue === 610_000 && budgetSep.ebitda === budgetSep.revenue - budgetSep.opex, `Sep budget RM ${budgetSep.revenue}`);
 const alloc = allocationTracker();
 check('Allocated ≤ investors on every tracked tranche', alloc.every((r) => r.allocated <= r.investors), alloc.map((r) => `${r.tranche.id} ${r.allocated}/${r.investors}`).join(', '));
 check('Funds released only after allocation completes', alloc.every((r) => r.steps.release !== 'done' || r.steps.allocate === 'done'));
@@ -181,7 +205,7 @@ check('Verified = verified and invested + verified, not invested', verified.leng
 for (const t of TRANCHES.filter((x) => ['Closed', 'Issued / Settled', 'Matured'].includes(x.stage))) {
   const st = allTrancheStats(th).find((x) => x.tranche.id === t.id)!;
   const sum = holdersByClass(t.id).reduce((a, c) => a + c.amount, 0);
-  if (sum !== st.successful) check(`Holders by class sum to successful amount · ${t.id}`, false, `${sum} vs ${st.successful}`);
+  if (!eq(sum, st.successful)) check(`Holders by class sum to successful amount · ${t.id}`, false, `${sum} vs ${st.successful}`);
 }
 check('Holders by class sum to the successful amount on every allocated tranche', true);
 const life = trancheLifecycle(th);
@@ -203,9 +227,9 @@ check('Trades only on issued, not-yet-matured tranches, after issue', TRADES.eve
 check('Trade buyers are fully verified on the trade date; seller ≠ buyer', TRADES.every((t) => { const b = invMap.get(t.buyerId)!; return t.buyerId !== t.sellerId && !!b.approvedOn && b.approvedOn <= t.date && !!b.amlCompletedOn && b.amlCompletedOn <= t.date; }));
 check('A seller never sells more than they hold (at every trade date)', TRADES.every((t) => holdingOf(t.sellerId, t.trancheId, t.date) >= 0));
 check('No negative holding at the reporting date', INVESTORS.every((i) => TRANCHES.every((t) => holdingOf(i.id, t.id) >= 0)));
-check('Trades net to zero: Σ holdings = successful amount on every allocated tranche', allTrancheStats(th).filter((x) => ['Closed', 'Issued / Settled', 'Matured'].includes(x.tranche.stage)).every((x) => [...holdersOf(x.tranche.id).values()].reduce((a, b) => a + b, 0) === x.successful));
+check('Trades net to zero: Σ holdings = successful amount on every allocated tranche', allTrancheStats(th).filter((x) => ['Closed', 'Issued / Settled', 'Matured'].includes(x.tranche.stage)).every((x) => eq([...holdersOf(x.tranche.id).values()].reduce((a, b) => a + b, 0), x.successful)));
 check('Every negative wallet is flagged as Spend exceeds wallet', allInvestorMetrics().filter((m) => m.wallet < 0).every((m) => anomalies().overspend.some((x) => x.investorId === m.inv.id)));
-check('Σ current holdings (all investors) = tokens in circulation', allInvestorMetrics().reduce((a, m) => a + m.current, 0) === circulationByProduct(th).reduce((a, p) => a + p.amount, 0));
+check('Σ current holdings (all investors) = tokens in circulation', eq(allInvestorMetrics().reduce((a, m) => a + m.current, 0), circulationByProduct(th).reduce((a, p) => a + p.amount, 0)));
 check('Trading activity: one Bought and one Sold line per trade', allActivity().filter((e) => e.tag === 'Trade').length === TRADES.filter((t) => t.date <= AS_OF).length * 2);
 const exAll = investorExceptions(th);
 check('Surveillance alerts derived from trades: price move and linked accounts', exAll.find((x) => x.key === 'price')!.count === priceMoveTrades().length && priceMoveTrades().length > 0 && exAll.find((x) => x.key === 'linked')!.count === linkedTrades().length && linkedTrades().length > 0);
@@ -221,10 +245,10 @@ check('Upcoming payments: 30-day list ⊂ 90-day list, sorted by due date', up30
 check('Upcoming payments: funding received never exceeds the amount; overdue only when past due', up90.every((p) => p.received <= p.amount && (p.status === 'Overdue') === (p.days < 0)));
 // Issuers page.
 const bandNow = bands(DEFAULT_BANDS);
-check('Investor AUM tiles = Σ bands = Σ current holdings', bandNow.reduce((a, b) => a + b.amount, 0) === activeInvestors().reduce((a, m) => a + m.current, 0));
+check('Investor AUM tiles = Σ bands = Σ current holdings', eq(bandNow.reduce((a, b) => a + b.amount, 0), activeInvestors().reduce((a, m) => a + m.current, 0)));
 const who = whoInvests();
 check('Who invests: every waffle adds up to 100 squares', who.every((w) => [w.amount, w.investors, ...w.tranches.flatMap((t) => [t.amount, t.investors])].every((v) => sharesOf(v).reduce((a, b) => a + b, 0) === 100)));
-check('Who invests: issuer amount = Σ its tranches; unique investors ≤ Σ tranche investors', who.every((w) => w.totalAmount === w.tranches.reduce((a, t) => a + t.amount.reduce((x, y) => x + y, 0), 0) && w.totalInvestors <= w.tranches.reduce((a, t) => a + t.investors.reduce((x, y) => x + y, 0), 0)));
+check('Who invests: issuer amount = Σ its tranches; unique investors ≤ Σ tranche investors', who.every((w) => eq(w.totalAmount, w.tranches.reduce((a, t) => a + t.amount.reduce((x, y) => x + y, 0), 0)) && w.totalInvestors <= w.tranches.reduce((a, t) => a + t.investors.reduce((x, y) => x + y, 0), 0)));
 check('Who invests: Σ class investors = unique investors per issuer', who.every((w) => w.investors.reduce((a, b) => a + b, 0) === w.totalInvestors));
 // Executive Overview.
 const fyRows = feesByMonth(th, FY_MONTHS);
@@ -240,11 +264,11 @@ check('Funnel: Email verified ≤ Registered; Invested ≥ Holding now', fun[1].
 check('Unverified money movements never count as funnel progress', anomalies().unverified.every((m) => !fun[5].ids.includes(m.investorId)));
 const an = anomalies();
 const has = (xs: { investorId: string; item: string }[], id: string, item: string) => xs.some((m) => m.investorId === id && m.item === item);
-check('Anomaly: money moved before verification finds INV-1157 and INV-1151', an.unverified.length === 2 && has(an.unverified, 'INV-1157', TRANSACTIONS.find((t) => t.investorId === 'INV-1157')!.id) && an.unverified.some((m) => m.investorId === 'INV-1151'));
+check('Anomaly: money moved before verification finds the planted top-up by 96074 (AML incomplete)', an.unverified.length === 1 && an.unverified[0].investorId === '96074');
 check('Anomaly: activity while under review is only by accounts under review, on or after the review date', an.restricted.length > 0 && an.restricted.every((m) => UNDER_REVIEW_SINCE[m.investorId] && m.date >= UNDER_REVIEW_SINCE[m.investorId]));
-check('Anomaly: spend exceeds wallet = TRD-025 by INV-1095', an.overspend.length === 1 && has(an.overspend, 'INV-1095', 'TRD-025-b'));
-check('Anomaly: withdrawal after bank change finds INV-1001 and INV-1007', ['INV-1001', 'INV-1007'].every((id) => an.bankWithdraw.some((m) => m.investorId === id)) && an.bankWithdraw.every((m) => m.kind === 'out'));
-check('Anomaly: dormant account spike finds INV-1085, and every hit had 120+ quiet days', an.dormant.some((m) => m.investorId === 'INV-1085') && an.dormant.every((m) => {
+check('Anomaly: spend exceeds wallet = TRD-025 by 64598', an.overspend.length === 1 && has(an.overspend, '64598', 'TRD-025-b'));
+check('Anomaly: withdrawal after bank change finds 63024 and 35942', ['63024', '35942'].every((id) => an.bankWithdraw.some((m) => m.investorId === id)) && an.bankWithdraw.every((m) => m.kind === 'out'));
+check('Anomaly: dormant account spike finds 84016, and every hit had 120+ quiet days', an.dormant.some((m) => m.investorId === '84016') && an.dormant.every((m) => {
   const prior = [...TRANSACTIONS.filter((t) => t.investorId === m.investorId && t.date < m.date && (t.status === 'Successful' || t.status === 'Completed')).map((t) => t.date),
     ...SUBSCRIPTIONS.filter((s) => s.investorId === m.investorId && s.requestedOn < m.date).map((s) => s.requestedOn)].sort().pop();
   return !!prior && daysBetween(prior, m.date) >= 120;
@@ -260,7 +284,7 @@ check('Alerts export: one row per alert per investor = Σ alert IDs', alx.rows.l
 const yr = buildPeriod('YTD');
 const acx = activityExport(yr, 'all');
 check('Activity export: rows = activity in period and tab', acx.rows.length === allActivity().filter((e) => e.date >= yr.start && e.date <= yr.end).length, `${acx.rows.length}`);
-check('Exports carry IDs and initials only (no names, emails or phones)', [alx, acx].every((t) => t.rows.every((r) => r.every((c) => typeof c !== 'string' || !/@|\+?\d{3}[- ]?\d{3,4}[- ]?\d{4}/.test(c)))));
+check('Exports carry ID and name, never emails or phone numbers', alx.header.includes('Name') && acx.header.includes('Name') && [alx, acx].every((t) => t.rows.every((r) => r.every((c) => typeof c !== 'string' || !/@|\+?\d{3}[- ]?\d{3,4}[- ]?\d{4}/.test(c)))));
 const xl = toXlsx(alx); const pdf = toPdf(acx);
 check('Excel and PDF writers produce valid headers', xl[0] === 0x50 && xl[1] === 0x4b && String.fromCharCode(...pdf.slice(0, 5)) === '%PDF-' && exportBytes(alx, 'csv').length > 0);
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');

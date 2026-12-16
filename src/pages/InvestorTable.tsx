@@ -1,3 +1,4 @@
+import { investorMatches } from '../lib/identity';
 import { Users } from 'lucide-react';
 import { useState } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
@@ -24,7 +25,7 @@ const riskTone = (l: RiskLevel3) => (l === 'High' ? 'crit' : l === 'Pending' ? '
 const verification = (m: InvestorMetrics) => (isKycIncomplete(m.inv) || !m.inv.kycCompletedOn ? 'kyc' : isAmlIncomplete(m.inv) || !m.inv.amlCompletedOn ? 'aml' : 'done');
 
 /**
- * The full investor list, by ID only. Chart, funnel and alert clicks above set `listKey`, which
+ * The full investor list (account ID and name). Chart, funnel and alert clicks above set `listKey`, which
  * narrows the table to those investors and shows a removable filter chip. Latest snapshot:
  * the period selector does not change it.
  */
@@ -49,7 +50,7 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
   if (ver) rows = rows.filter((m) => verification(m) === ver);
   if (risk) rows = rows.filter((m) => riskProfileFor(m.inv.id).level === risk);
   if (tranche || subStatus) rows = rows.filter((m) => m.subs.some((s) => (!tranche || s.trancheId === tranche) && (!subStatus || s.status === subStatus)));
-  if (q) rows = rows.filter((m) => m.inv.id.toLowerCase().includes(q.toLowerCase()));
+  if (q) rows = rows.filter((m) => investorMatches(m.inv, q));
 
   const trancheName = (id: string) => TRANCHES.find((t) => t.id === id)?.name ?? id;
   const chips = [
@@ -64,9 +65,9 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
   const clearAll = () => { onClearList(); setBand(''); setVer(''); setRisk(''); setQ(''); setTranche(''); setSubStatus(''); };
 
   const columns: Column<InvestorMetrics>[] = [
-    { key: 'name', header: 'Investor ID', render: (m) => (
-      <span className="whitespace-nowrap font-medium">{m.inv.id}<span className="block text-[11.5px] font-normal text-ink-3">{m.inv.type} · {m.inv.classification}</span></span>
-    ), sort: (m) => m.inv.id },
+    { key: 'name', header: 'Investor', render: (m) => (
+      <span className="whitespace-nowrap font-medium">{m.inv.name}<span className="block text-[11.5px] font-normal text-ink-3">{m.inv.id} · {m.inv.investorType ?? 'Type not declared'}</span></span>
+    ), sort: (m) => m.inv.name },
     { key: 'cur', header: 'Current subscriptions', align: 'right', render: (m) => rm(m.current), sort: (m) => m.current },
     { key: 'dep', header: 'Lifetime deposits', align: 'right', render: (m) => rm(m.deposits), sort: (m) => m.deposits, secondary: true },
     { key: 'wal', header: 'Wallet balance', align: 'right', render: (m) => <span className="text-ink-2">{rm(m.wallet)}</span>, sort: (m) => m.wallet },
@@ -88,21 +89,21 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
   ];
 
   const exportInvestors = (): ExportTable => ({ name: 'kldx-investors', title: 'All investors', header:
-    ['Investor ID', 'Type', 'Classification', 'Current subscriptions (RM)', 'Lifetime deposits (RM)', 'Wallet (RM)', 'Last activity', 'Verification', 'Risk rating', 'Notes'],
-    rows: rows.map((m) => [m.inv.id, m.inv.type, m.inv.classification, m.current, m.deposits, m.wallet, m.inv.lastActivity,
+    ['Investor ID', 'Name', 'Investor type', 'Current subscriptions (RM)', 'Lifetime deposits (RM)', 'Wallet (RM)', 'Last activity', 'Verification', 'Risk rating', 'Notes'],
+    rows: rows.map((m) => [m.inv.id, m.inv.name, m.inv.investorType ?? 'Not declared', m.current, m.deposits, m.wallet, m.inv.lastActivity,
       verification(m) === 'done' ? 'Verified' : `${verification(m).toUpperCase()} pending`, riskProfileFor(m.inv.id).level === 'Pending' ? 'Pending review' : riskProfileFor(m.inv.id).level, manualCheck(m, thresholds).note]),
   });
 
   return (
     <div id="investor-table" className="scroll-mt-40">
       <Panel icon={Users} iconTile="blue" title="All investors" scope="snapshot"
-        info="Every investor record, shown by ID only for privacy. Sorted by what needs a manual check first. Clicking a band, funnel stage, alert or headline card above filters this list."
+        info="Every investor record, by account ID and name. Sorted by what needs a manual check first. Clicking a band, funnel stage, alert or headline card above filters this list."
         actions={<>
           <Tabs label="Sort investors" value={tab} onChange={setTab} tabs={[{ key: 'urgency', label: 'Needs checking' }, { key: 'current', label: 'By subscriptions' }, { key: 'deposits', label: 'By deposits' }, { key: 'wallet', label: 'By wallet' }]} />
           <ExportMenu label="Download investors" note="All investors matching the filters" table={exportInvestors} />
         </>}>
         <div className="flex flex-wrap items-end gap-3 border-y border-line px-6 py-3">
-          <SearchInput id="inv-q" value={q} onChange={setQ} placeholder="Investor ID, e.g. INV-1017" />
+          <SearchInput id="inv-q" value={q} onChange={setQ} placeholder="ID or name, e.g. 79702 or Irfan" />
           <Select id="inv-tr" label="Tranche" value={tranche} onChange={setTranche} options={[{ value: '', label: 'Any tranche' }, ...[...TRANCHES].reverse().map((t) => ({ value: t.id, label: `${t.id} · ${t.name}` }))]} />
           <Select id="inv-ss" label="Subscription" value={subStatus} onChange={setSubStatus} options={[{ value: '', label: 'Any' }, ...['Allocated', 'Pending', 'Rejected', 'Cancelled'].map((s) => ({ value: s, label: s }))]} />
           <Select id="inv-band" label="Value band" value={band} onChange={setBand} options={[{ value: '', label: 'All bands' }, ...bandRows.map((b) => ({ value: String(b.key), label: b.short }))]} />

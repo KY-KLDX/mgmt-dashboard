@@ -131,7 +131,7 @@ export function workflow(s: TrancheStats, releasedOn: string | null): Step[] {
     if (past) issuerBase = [{ date: addMonths(p.due, 0), by: BY, amount: p.amount, ref: bankRef(`${p.key}iss`, p.due) }];
     else if (firstOpen) {
       const f = FUNDED[t.id] ?? 0;
-      if (f > 0) issuerBase = [{ date: FUNDED_ON, by: BY, amount: Math.round(p.amount * f), ref: bankRef(`${p.key}iss`, FUNDED_ON) }];
+      if (f > 0) issuerBase = [{ date: FUNDED_ON, by: BY, amount: Math.round(p.amount * f * 100) / 100, ref: bankRef(`${p.key}iss`, FUNDED_ON) }];
       firstOpen = false;
     }
     steps.push({ key: `${p.key}:issuer`, kind: 'issuer', label: `Issuer pays · ${p.type.toLowerCase()}`, due: p.due, amount: p.amount, base: issuerBase });

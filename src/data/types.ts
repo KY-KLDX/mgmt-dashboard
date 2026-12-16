@@ -82,12 +82,17 @@ export type InvestorClass = 'Retail' | 'Sophisticated' | 'Angel';
 export const INVESTOR_CLASSES: InvestorClass[] = ['Retail', 'Sophisticated', 'Angel'];
 
 export interface Investor {
-  id: string; // investor ID, e.g. INV-1047
-  /** Initials only (e.g. "SFO"). Full names are deliberately not stored in the dashboard. */
+  /** Account ID from the KLDX database, e.g. "79702". */
+  id: string;
+  /** Full name, shown since 15 Dec 2026 at the product owner's request (synthetic). Contact and identity fields are never imported. */
+  name: string;
+  /** Initials derived from the name, for compact labels. */
   initials: string;
   type: 'Individual' | 'Corporate';
-  /** Investor classification (synthetic). */
+  /** Investor class used in money splits: the declared type, or Retail when none was declared. */
   classification: InvestorClass;
+  /** Investor type as declared in the database; null = not declared. */
+  investorType: InvestorClass | null;
   registeredOn: ISODate;
   /** Email address verified (synthetic). The address itself is never stored. */
   emailVerifiedOn: ISODate | null;
@@ -97,9 +102,32 @@ export interface Investor {
   approvedOn: ISODate | null;
   kyc: StepStatus;
   aml: StepStatus;
+  /** Status exactly as in the database export. */
+  kycStatus: 'NEW' | 'PENDING' | 'REJECTED' | 'APPROVED';
+  amlStatus: 'NEW' | 'REJECTED' | 'APPROVED';
+  /** Final risk rating from compliance (database), or null when not rated yet. */
+  riskRating: 'Low' | 'Medium' | 'High' | null;
   accountStatus: AccountStatus;
   issues: string[];
   lastActivity: ISODate;
+  /** Last login (database). */
+  lastLogin: ISODate | null;
+  referredBy: string | null;
+  profile: InvestorProfile;
+}
+
+/** Profile fields from the database, used for aggregate breakdowns. */
+export interface InvestorProfile {
+  ageGroup: string;
+  gender: string;
+  state: string;
+  nationality: string;
+  residence: string;
+  netWorth: string;
+  income: string;
+  strategy: string;
+  occupation: string;
+  industry: string;
 }
 
 export type TxnType = 'Top-up' | 'Withdrawal' | 'Maturity return';

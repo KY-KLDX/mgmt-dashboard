@@ -1,4 +1,4 @@
-import { AS_OF, TREND_MONTHS, daysFromAsOf, monthEnd, monthKey, shiftMonthKey } from '../../data/asOf';
+import { TREND_MONTHS, daysFromAsOf, monthEnd, monthKey, shiftMonthKey, isMonthToDate } from '../../data/asOf';
 import { ISSUERS } from '../../data/issuers';
 import { SUBSCRIPTIONS } from '../../data/investors';
 import { LATEST_CLOSED_PNL_MONTH, PNL } from '../../data/pnl';
@@ -161,7 +161,7 @@ export function trendSeries(th: Thresholds) {
       opex: p?.closed ? p.opex : null,
       ebitda: p?.closed ? p.ebitda : null,
       netResult: p?.closed ? p.netResult : null,
-      partial: m === monthKey(AS_OF),
+      partial: isMonthToDate(m),
     };
   });
 }

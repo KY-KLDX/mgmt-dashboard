@@ -68,7 +68,8 @@ export function investorMetrics(inv: Investor, at = AS_OF): InvestorMetrics {
     maturityReturns,
     failedTopUps: failed.length,
     failedTopUpAmount: failed.reduce((a, t) => a + t.amount, 0),
-    wallet: deposits + maturityReturns - lifetimeAllocated - pendingAmt - withdrawals + tradeCashNet(inv.id, at),
+    // Rounded to sen: the database holds cents, and float sums must not show up as tiny negative balances.
+    wallet: Math.round((deposits + maturityReturns - lifetimeAllocated - pendingAmt - withdrawals + tradeCashNet(inv.id, at)) * 100) / 100,
     lastSubscription: subs.filter((s) => s.status === 'Allocated' || s.status === 'Pending').reduce<string | null>((a, s) => (!a || s.requestedOn > a ? s.requestedOn : a), null),
     subs: SUBSCRIPTIONS.filter((s) => s.investorId === inv.id),
     txns: TRANSACTIONS.filter((t) => t.investorId === inv.id),
@@ -240,4 +241,55 @@ export function investorActivity(r: Range) {
     withdrawalAmount: withdrawals.reduce((a, t) => a + t.amount, 0),
     withdrawers: new Set(withdrawals.map((t) => t.investorId)).size,
   };
+}
+
+// ---- Investor profile breakdowns (database fields, counts only) ---------------------------------
+
+export const PROFILE_FIELDS = [
+  { key: 'investorType', label: 'Investor type' },
+  { key: 'ageGroup', label: 'Age group' },
+  { key: 'gender', label: 'Gender' },
+  { key: 'state', label: 'State' },
+  { key: 'residence', label: 'Country of residence' },
+  { key: 'netWorth', label: 'Estimated net worth' },
+  { key: 'income', label: 'Source of income' },
+  { key: 'strategy', label: 'Holding strategy' },
+  { key: 'occupation', label: 'Occupation' },
+  { key: 'industry', label: 'Industry' },
+] as const;
+export type ProfileFieldKey = (typeof PROFILE_FIELDS)[number]['key'];
+export type ProfileScope = 'verified' | 'invested' | 'all';
+
+const NET_WORTH_ORDER = ['Below RM50k', 'RM 50k - 100k', 'RM 100k - 200k', 'RM 200k - 500k', 'RM 500k - 1M', 'RM 1M - 3M', 'Above RM 3M', 'Unknown'];
+const AGE_ORDER = ['18-29', '30-39', '40-49', '50-59', '60 and above'];
+
+/**
+ * Count of investors by one profile field, for the chosen group. Blank values are "Not provided" (mostly accounts
+ * that never started KYC). Long lists keep the top 8 and fold the rest into "Other". Counts only.
+ */
+export function profileBreakdown(field: ProfileFieldKey, scope: ProfileScope): { label: string; count: number }[] {
+  const invested = new Set(SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' || s.status === 'Pending').map((s) => s.investorId));
+  const base = INVESTORS.filter((i) => scope === 'all' || (scope === 'verified' ? isOnboarded(i) : invested.has(i.id)));
+  const counts = new Map<string, number>();
+  for (const i of base) {
+    const v = (field === 'investorType' ? i.investorType ?? '' : i.profile[field]) || 'Not provided';
+    counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  let rows = [...counts].map(([label, count]) => ({ label, count }));
+  const order = field === 'netWorth' ? NET_WORTH_ORDER : field === 'ageGroup' ? AGE_ORDER : null;
+  rows.sort((a, b) => (a.label === 'Not provided' ? 1 : b.label === 'Not provided' ? -1 : 0)
+    || (order ? (order.indexOf(a.label) + 1 || 99) - (order.indexOf(b.label) + 1 || 99) : b.count - a.count));
+  if (!order && rows.filter((r) => r.label !== 'Not provided').length > 9) {
+    const keep = rows.filter((r) => r.label !== 'Not provided').slice(0, 8);
+    const other = rows.filter((r) => !keep.includes(r) && r.label !== 'Not provided').reduce((a, r) => a + r.count, 0);
+    rows = [...keep, { label: 'Other', count: other }, ...rows.filter((r) => r.label === 'Not provided')];
+  }
+  return rows;
+}
+
+/** Referrals recorded in the database: referrer → investors they referred (IDs). */
+export function referrals(): { referrer: string; referred: string[] }[] {
+  const m = new Map<string, string[]>();
+  for (const i of INVESTORS) if (i.referredBy) m.set(i.referredBy, [...(m.get(i.referredBy) ?? []), i.id]);
+  return [...m].map(([referrer, referred]) => ({ referrer, referred })).sort((a, b) => b.referred.length - a.referred.length || a.referrer.localeCompare(b.referrer));
 }

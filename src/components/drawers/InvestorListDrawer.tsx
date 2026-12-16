@@ -29,7 +29,7 @@ export function InvestorListDrawer({ id, onClose }: { id: string; onClose: () =>
         <div className="flex flex-wrap items-center gap-3">
           <Tabs label="Activity type" value={tab} onChange={setTab} tabs={ACTIVITY_TABS} />
           <label htmlFor="act-q" className="sr-only">Filter by investor</label>
-          <input id="act-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by ID or initials" className="h-9 flex-1 rounded-lg border border-line bg-surface px-3 text-[13px]" />
+          <input id="act-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by ID or name" className="h-9 flex-1 rounded-lg border border-line bg-surface px-3 text-[13px]" />
         </div>
         <div className="card divide-y divide-line">
           {rows.length ? rows.map((e) => <ActivityRow key={e.id} e={e} onOpen={() => openDrawer({ kind: 'investor', id: e.investorId })} />)

@@ -6,7 +6,7 @@ import { PnlTrend, TipBox } from '../components/charts/Charts';
 import { deltaAbs, deltaPct, type KpiDelta } from '../components/ui/KpiCard';
 import { InfoTip, Select, Tabs } from '../components/ui/Primitives';
 import { HeroKpi, Panel } from '../components/ui/Showcase';
-import { AS_OF, TREND_MONTHS, monthKey } from '../data/asOf';
+import { AS_OF, TREND_MONTHS, isMonthToDate } from '../data/asOf';
 
 import { LATEST_CLOSED_PNL_MONTH, revenueBudget } from '../data/pnl';
 import { PRODUCTS, TRANCHE_STAGES, type Product } from '../data/types';
@@ -141,7 +141,7 @@ function FeePerformance({ months: allMonths }: { months: Record<string, number |
                 const t = m.total as number;
                 return <TipBox title={`${monthLong(m.month as string)} · ${rm(t)}`} rows={FEE_GROUPS.filter((g) => (m[g.key] as number) > 0).map((g): { label: string; value: string; color: string } => ({
                   label: g.label, value: `${rm(m[g.key] as number)} · ${pct((m[g.key] as number) / (t || 1), 0)}`, color: FEE_VAR[FEE_GROUPS.indexOf(g)],
-                })).concat(showTarget && revenueBudget(m.month as string) ? [{ label: 'Target (P&L budget)', value: `${rm(revenueBudget(m.month as string))} · ${pct(t / revenueBudget(m.month as string), 0)} reached`, color: 'rgb(var(--ink))' }] : [])} note={m.month === monthKey(AS_OF) ? `${FULL_MONTH[Number(AS_OF.slice(5, 7)) - 1]} to date` : undefined} />;
+                })).concat(showTarget && revenueBudget(m.month as string) ? [{ label: 'Target (P&L budget)', value: `${rm(revenueBudget(m.month as string))} · ${pct(t / revenueBudget(m.month as string), 0)} reached`, color: 'rgb(var(--ink))' }] : [])} note={isMonthToDate(m.month as string) ? `${FULL_MONTH[Number(AS_OF.slice(5, 7)) - 1]} to date` : undefined} />;
               }} />
               {FEE_GROUPS.map((g, i) => (
                 <Bar key={g.key} dataKey={g.key} stackId="f" fill={FEE_VAR[i]} stroke="rgb(var(--surface))" strokeWidth={1.5} radius={i === FEE_GROUPS.length - 1 ? [4, 4, 0, 0] : 0} isAnimationActive={false} />
@@ -332,13 +332,13 @@ function CompanyPnl() {
                 <li key={m.month}>
                   <button onClick={() => setSel(m.month)} className={`-mx-2 flex w-[calc(100%+1rem)] items-center gap-2.5 rounded-lg px-2 py-2 text-left hover:bg-sunken/70 ${sel === m.month ? 'bg-sunken' : ''}`}>
                     <FileSpreadsheet size={16} className="shrink-0 text-good" aria-hidden />
-                    <span className="min-w-0 flex-1"><span className="block font-medium">{monthLong(m.month)} P&L.xlsx</span><span className="block text-[11.5px] text-ink-3">Uploaded {dateShort(addMonths(`${m.month}-07`, 1))} · Finance · 11 lines matched</span></span>
+                    <span className="min-w-0 flex-1"><span className="block font-medium">{monthLong(m.month)} P&L.xlsx</span><span className="block text-[11.5px] text-ink-3">Uploaded {dateShort(addMonths(`${m.month}-07`, 1) > AS_OF ? AS_OF : addMonths(`${m.month}-07`, 1))} · Finance · 11 lines matched</span></span>
                     {i === 0 && <span className="rounded-full bg-good-soft px-2 py-0.5 text-[11px] font-semibold text-good">Latest</span>}
                   </button>
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[11.5px] text-ink-3">Synthetic examples. {FULL_MONTH[Number(AS_OF.slice(5, 7)) - 1]} closes after month-end.</p>
+            <p className="mt-2 text-[11.5px] text-ink-3">Synthetic examples. Each month closes after month-end.</p>
           </div>
         </div>
 

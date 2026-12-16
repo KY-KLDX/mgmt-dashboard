@@ -13,7 +13,7 @@ import { date, dateShort, int, relDays } from '../lib/format';
 import { issuerShort, trancheById } from '../lib/selectors/finance';
 import { issuerKpis, obligationOpen, obligationOverdue, timelineEvents } from '../lib/selectors/ops';
 import { useApp, useParam } from '../state/AppState';
-import { InvestorAumPanel, OnPacePanel, WhoInvestsPanel } from './IssuerInvestors';
+import { InvestorAumPanel, InvestorProfilePanel, OnPacePanel, WhoInvestsPanel } from './IssuerInvestors';
 
 const TYPES: ObligationType[] = ['Tranche opening', 'Tranche closing', 'Issuance', 'Settlement', 'Profit payment', 'Principal repayment', 'Issuer reporting', 'Document renewal', 'Application submission', 'Regulatory submission', 'Approval expiry', 'Brand / trademark deadline'];
 const STATUSES = ['Not started', 'In progress', 'At risk', 'Awaiting issuer', 'Completed'];
@@ -78,6 +78,7 @@ export function IssuersPage() {
         <OnPacePanel />
       </div>
       <WhoInvestsPanel />
+      <InvestorProfilePanel />
 
       <Card title="Timeline"
         actions={<Tabs label="Timeline horizon" value={horizon} onChange={setHorizon} tabs={[{ key: '30', label: '30 days' }, { key: '60', label: '60 days' }, { key: '90', label: '90 days' }]} />}>

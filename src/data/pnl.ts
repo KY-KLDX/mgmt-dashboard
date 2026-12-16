@@ -23,17 +23,19 @@ const ROWS: Row[] = [
   ['2026-09', 131_500, 36_800, 36_400, 21_900, 16_500, 6_800, 10_200, 1_600, 130_000, 4_100_000],
   ['2026-10', 133_200, 42_600, 36_900, 19_400, 16_500, 7_300, 10_200, 1_600, 135_000, 4_250_000],
   ['2026-11', 133_200, 47_900, 37_300, 23_100, 16_500, 8_200, 10_400, 1_500, 140_000, 4_400_000],
-  // Month in progress: budget only. Month-end P&L is not yet closed.
-  ['2026-12', 0, 0, 0, 0, 0, 0, 0, 0, 145_000, 4_550_000],
+  ['2026-12', 135_400, 52_300, 37_900, 31_600, 16_500, 9_100, 10_400, 1_500, 145_000, 4_550_000],
 ];
 
 /**
  * Revenue now counts every fee type (distribution, application & DD, listing & custody, payment & service,
- * delisting). The original synthetic budget covered distribution fees only, so it is scaled to the all-fee
- * level: over the last 12 months all fees ran at about 2x distribution fees. Synthetic, rounded to RM 5,000.
+ * delisting). The original synthetic budget covered distribution fees only and a smaller book. Since the investor
+ * base came from the database export (15 Dec 2026), subscriptions are about 2.5x the old synthetic book, so the
+ * revenue budget is scaled to that all-fee level (4.7x the distribution-only budget). Synthetic, rounded to RM 5,000.
  */
-const ALL_FEE_BUDGET_FACTOR = 2;
+const ALL_FEE_BUDGET_FACTOR = 4.7;
 const allFeeBudget = (distributionBudget: number) => Math.round((distributionBudget * ALL_FEE_BUDGET_FACTOR) / 5_000) * 5_000;
+/** Subscription budget scaled the same way as the book (2.5x). */
+const SUBS_BUDGET_FACTOR = 2.5;
 
 const BUDGET_OPEX = 228_000;
 const BUDGET_DA = 9_500;
@@ -54,12 +56,12 @@ export const PNL: PnlMonth[] = ROWS.map(([month, personnel, marketing, technolog
     opex: BUDGET_OPEX,
     ebitda: allFeeBudget(bRev) - BUDGET_OPEX,
     netResult: allFeeBudget(bRev) - BUDGET_OPEX - BUDGET_DA - BUDGET_FIN,
-    subscriptions: bSubs,
+    subscriptions: Math.round((bSubs * SUBS_BUDGET_FACTOR) / 50_000) * 50_000,
   },
 }));
 
 /** Latest month for which month-end P&L has been closed. */
-export const LATEST_CLOSED_PNL_MONTH = '2026-11';
+export const LATEST_CLOSED_PNL_MONTH = '2026-12';
 
 /**
  * Revenue budget for the months after the last P&L row (synthetic, budget only): the trend continues at

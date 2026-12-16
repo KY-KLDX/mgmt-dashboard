@@ -1,9 +1,9 @@
 import type { ISODate } from './types';
 
 /** Fixed synthetic reporting date, so all time-based figures are stable on every run. */
-export const AS_OF: ISODate = '2026-12-08';
+export const AS_OF: ISODate = '2026-12-31';
 export const AS_OF_TIME = '08:30';
-export const AS_OF_LABEL = '8 Dec 2026, 08:30 MYT';
+export const AS_OF_LABEL = '31 Dec 2026, 08:30 MYT';
 /** Financial year runs January to December. */
 export const FY_START: ISODate = '2026-01-01';
 
@@ -61,3 +61,8 @@ export function shiftMonthKey(key: string, n: number): string {
 
 /** Twelve trailing month keys ending with the as-of month. */
 export const TREND_MONTHS: string[] = Array.from({ length: 13 }, (_, i) => shiftMonthKey(monthKey(AS_OF), i - 12));
+
+/** True when the reporting date is the last day of its month (31 Dec 2026): that month is complete, not "to date". */
+export const AS_OF_MONTH_COMPLETE = addDays(AS_OF, 1).slice(0, 7) !== AS_OF.slice(0, 7);
+/** The month still in progress at the reporting date, if any. */
+export const isMonthToDate = (m: string) => !AS_OF_MONTH_COMPLETE && m === AS_OF.slice(0, 7);

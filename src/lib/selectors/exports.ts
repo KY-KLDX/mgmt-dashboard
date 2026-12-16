@@ -2,6 +2,7 @@
 import type { ExportTable } from '../export';
 import type { Range } from '../period';
 import type { Thresholds } from '../../data/thresholds';
+import { investorNameById } from '../identity';
 import { activityIn, investorExceptions, type ActivityTab, type AlertGroup } from './activity';
 
 /** Every activity event in the period and tab (all pages, not just the visible one). */
@@ -9,8 +10,8 @@ export function activityExport(period: Range, tab: ActivityTab): ExportTable {
   return {
     name: `kldx-investor-activity-${period.start}-to-${period.end}`,
     title: `Recent investor activity · ${period.start} to ${period.end}`,
-    header: ['Date', 'Time', 'Investor ID', 'Type', 'What happened', 'Amount (RM)', 'Needs review'],
-    rows: activityIn(period, tab).map((e) => [e.date, e.time, e.investorId, e.tag, e.text, e.amount ?? '', e.flag ? 'Yes' : '']),
+    header: ['Date', 'Time', 'Investor ID', 'Name', 'Type', 'What happened', 'Amount (RM)', 'Needs review'],
+    rows: activityIn(period, tab).map((e) => [e.date, e.time, e.investorId, investorNameById(e.investorId), e.tag, e.text, e.amount ?? '', e.flag ? 'Yes' : '']),
   };
 }
 
@@ -20,7 +21,7 @@ export function alertsExport(th: Thresholds, group: 'all' | AlertGroup): ExportT
   return {
     name: `kldx-account-alerts${group === 'all' ? '' : `-${group}`}`,
     title: 'Account alerts',
-    header: ['Alert', 'Severity', 'Rule', 'Investor ID'],
-    rows: ex.flatMap((x) => x.ids.map((id) => [x.title, x.severity, x.rule, id])),
+    header: ['Alert', 'Severity', 'Rule', 'Investor ID', 'Name'],
+    rows: ex.flatMap((x) => x.ids.map((id) => [x.title, x.severity, x.rule, id, investorNameById(id)])),
   };
 }

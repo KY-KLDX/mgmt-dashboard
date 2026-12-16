@@ -4,7 +4,7 @@ import { PROFILE_CHANGES } from '../../data/profileChanges';
 import { riskProfileFor } from '../../data/riskProfiles';
 import { TRANCHES } from '../../data/tranches';
 import { date, rm } from '../../lib/format';
-import { investorLabel } from '../../lib/identity';
+import { investorLabel, investorLabelById } from '../../lib/identity';
 import { investorMetrics, isCurrentAt } from '../../lib/selectors/investors';
 import { useApp } from '../../state/AppState';
 import { StatusBadge } from '../ui/Badge';
@@ -24,7 +24,7 @@ export function InvestorDrawer({ id, onClose }: { id: string; onClose: () => voi
   const risk = riskProfileFor(inv.id);
 
   return (
-    <Drawer open onClose={onClose} title={investorLabel(inv)} eyebrow={`${inv.type} investor`}
+    <Drawer open onClose={onClose} title={investorLabel(inv)} eyebrow={inv.investorType ? `${inv.investorType} investor` : 'Investor type not declared'}
       headerExtra={<>
         <StatusBadge status={inv.accountStatus} />
         <StatusBadge status={`${risk.level} risk${risk.review === 'Pending review' ? ' · review' : ''}`} tone={risk.level === 'High' ? 'crit' : risk.level === 'Medium' ? 'accent' : 'mute'} />
@@ -51,6 +51,18 @@ export function InvestorDrawer({ id, onClose }: { id: string; onClose: () => voi
           <Field label="Last activity">{date(inv.lastActivity)}</Field>
           <Field label="Registered">{date(inv.registeredOn)}</Field>
           <Field label="Approved">{date(inv.approvedOn)}</Field>
+          <Field label="Last login">{date(inv.lastLogin)}</Field>
+          <Field label="Referred by">{inv.referredBy ? <button className="text-left font-medium text-accent hover:underline" onClick={() => openDrawer({ kind: 'investor', id: inv.referredBy! })}>{investorLabelById(inv.referredBy)}</button> : 'None'}</Field>
+        </dl>
+      </DrawerSection>
+
+      <DrawerSection folded title="Profile" aside={<InfoTip text="From the investor database. Contact details, identity numbers, addresses and date of birth are deliberately not imported." label="Source" />}>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
+          {([['Age group', inv.profile.ageGroup], ['Gender', inv.profile.gender], ['State', inv.profile.state], ['Country of residence', inv.profile.residence],
+            ['Nationality', inv.profile.nationality], ['Estimated net worth', inv.profile.netWorth], ['Source of income', inv.profile.income], ['Holding strategy', inv.profile.strategy],
+            ['Occupation', inv.profile.occupation], ['Industry', inv.profile.industry]] as const).map(([k, v]) => (
+            <Field key={k} label={k}><span className={v ? '' : 'text-ink-3'}>{v || 'Not provided'}</span></Field>
+          ))}
         </dl>
       </DrawerSection>
 
