@@ -11,6 +11,7 @@ import { INVESTORS, REDEEM_IDS, SUBSCRIPTIONS, TRANSACTIONS, UNDER_REVIEW_SINCE 
 import { CSV_PEOPLE } from '../src/data/csvPeople';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { execSync } from 'node:child_process';
 import { ISSUERS } from '../src/data/issuers';
 import { OBLIGATIONS } from '../src/data/obligations';
 import { CYBER_RISKS, INCIDENTS } from '../src/data/tech';
@@ -53,6 +54,12 @@ check('Investor base = the CSV export (1,861 registered), same IDs and names', I
 check('494 investors with KYC and AML approved; 493 fully verified (account active)', INVESTORS.filter((i) => i.kycStatus === 'APPROVED' && i.amlStatus === 'APPROVED').length === 494 && verifiedInvestors(AS_OF).length === 493, `${verifiedInvestors(AS_OF).length}`);
 check('192 investors with money in the export; every one is fully verified', csvInvested.length === 192 && csvInvested.every((p) => !!p.approved));
 {
+  // Funnel "Invested" counts allocated (or bought) tokens; investors whose only money is pending in an open tranche are not invested yet.
+  const allocated = new Set(SUBSCRIPTIONS.filter((x) => x.status === 'Allocated').map((x) => x.investorId));
+  const pendingOnly = new Set(SUBSCRIPTIONS.filter((x) => x.status === 'Pending' && !allocated.has(x.investorId)).map((x) => x.investorId));
+  check('CSV investors with money = allocated (179) + pending only (13)', allocated.size === 179 && pendingOnly.size === 13 && csvInvested.every((p) => allocated.has(p.id) || pendingOnly.has(p.id)), `${allocated.size} + ${pendingOnly.size}`);
+}
+{
   const live = SUBSCRIPTIONS.filter((s) => s.status === 'Allocated' || s.status === 'Pending');
   const total = live.reduce((a, s) => a + s.amount, 0);
   check('Σ subscriptions (allocated + pending) = Σ CSV total subscribed (RM 163.75m)', Math.abs(total - csvInvested.reduce((a, p) => a + p.total, 0)) < 1, `${Math.round(total)}`);
@@ -77,6 +84,8 @@ check('192 investors with money in the export; every one is fully verified', csv
   walk(new URL('../src', import.meta.url).pathname);
   const leaks = files.filter((f) => /@example\.com|TEST0000|Synthetic Test Address/.test(readFileSync(f, 'utf8')));
   check('No email, phone, IC or address strings in src/', leaks.length === 0, leaks.join());
+  const tracked = execSync('git ls-files', { cwd: new URL('..', import.meta.url).pathname }).toString().split('\n').filter((f) => /\.csv$/i.test(f));
+  check('No CSV export is tracked in git', tracked.length === 0, tracked.join());
 }
 check('≥10 issuer obligations', OBLIGATIONS.length >= 10, `${OBLIGATIONS.length}`);
 check('≥8 incidents', INCIDENTS.length >= 8, `${INCIDENTS.length}`);

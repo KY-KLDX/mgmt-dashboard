@@ -194,6 +194,10 @@ check('Issuers: Who invests sorts by most tranches (Meranti Hartanah, 5, first)'
 check('Issuers: Who invests shows counts only (no investor IDs)', !/\b\d{5} · /.test(await who.innerText()));
 const prof = p.locator('section', { has: p.locator('h2', { hasText: 'Investor profile' }) });
 check('Issuers: Investor profile breaks down 493 fully verified investors and lists referrals', /493 investors/.test(await prof.innerText()) && (await prof.getByTestId('referrals').locator('li').count()) > 0);
+await prof.getByTestId('referrals').getByRole('button').first().click(); await p.waitForTimeout(400);
+await p.locator('[role=dialog]').getByText('More figures', { exact: false }).first().click(); await p.waitForTimeout(200);
+{ const d = await p.locator('[role=dialog]').innerText(); check('Investor drawer shows the name, Referred by and the Profile section', /\d{5} · [A-Z][a-z]+/.test(d) && /Referred by/.test(d) && /PROFILE|Profile/.test(d)); }
+await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 await nav(/Executive Overview/); await p.waitForTimeout(400);
 check('Overview: revenue vs target with year-to-date progress', /of RM [\d.]+m target this year/.test(await p.getByTestId('ytd-line').innerText()) && /forecast \d+%/.test(await p.getByTestId('ytd-line').innerText()));
 const prod = p.locator('section', { has: p.locator('h2', { hasText: 'By product' }) });

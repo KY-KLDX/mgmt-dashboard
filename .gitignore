@@ -4,3 +4,5 @@ dist
 .screenshots
 dist-single
 scripts/.tmp/
+# Raw database exports hold emails, phones and IC numbers: never commit them (see AGENTS.md rule 1).
+*.csv

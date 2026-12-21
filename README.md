@@ -19,8 +19,8 @@ Other scripts:
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run build` | Production build to `dist/` |
 | `npm run build:single` | Single self-contained HTML file in `dist-single/` (for sharing) |
-| `npm run verify:data` | 126 reconciliation checks on the synthetic dataset |
-| `npm run smoke` | 81 browser checks (including phone-width checks): header search, download menu (CSV / Excel / PDF), list pages, risk popover, Subscription progress groups / sort / product filter, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
+| `npm run verify:data` | 128 reconciliation checks on the synthetic dataset |
+| `npm run smoke` | 82 browser checks (including phone-width checks): header search, download menu (CSV / Excel / PDF), list pages, risk popover, Subscription progress groups / sort / product filter, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
 
 No backend, database, login, API key or external service is required. Fonts load from Google Fonts. If they are unavailable, the app falls back to system fonts.
 
@@ -63,7 +63,7 @@ Synthetic data is marked once, by the badge in the top bar. Definitions and cave
 - Fixed reporting date: **31 Dec 2026, 08:30 MYT** (`asOf.ts`). Financial year: January to December.
 - `tranches.ts`: 18 tranches. The applicable KLDX fee rate is stored on each tranche.
 - `csvInvestors.ts` / `csvPeople.ts`: the 1,861 investors from the database export (synthetic; see AGENTS.md for the import and the money mapping). `subscriptionPlan.ts` splits each investor's money across tranches; `investors.ts` builds subscriptions, wallet transactions (ending at each investor's database balance) and secondary trades. Tranche targets are derived from what was raised, so every figure reconciles.
-- `pnl.ts`: company-level operating cost lines and budget. **P&L revenue is not stored.** The Finance P&L uses all fees earned in the month. The synthetic revenue budget was scaled to the all-fee level (about 2× the original distribution-only budget). `FUTURE_BUDGET` extends the budget to Nov–Dec 2026 for the full-year revenue target; it is synthetic. Costs are never allocated to tranches, so no tranche profit is shown.
+- `pnl.ts`: company-level operating cost lines and budget. **P&L revenue is not stored.** The Finance P&L uses all fees earned in the month. The synthetic revenue budget is scaled to the all-fee level and to the imported investor book (4.7× the original distribution-only budget), so "% of target" is illustrative only. P&L rows run to December 2026, which is closed with actuals. Costs are never allocated to tranches, so no tranche profit is shown.
 - `tradeRows.ts` / `trades.ts`: 25 synthetic secondary-market trades (Aug–Dec 2026) between investor IDs, built so sellers always hold what they sell; `linkedAccounts.ts`: two groups of linked investor IDs (shared device, shared bank account). Holdings = allocated subscriptions + bought − sold; trades net to zero per tranche. Surveillance alerts are derived from these. TRD-025 is a planted anomaly (the buyer's wallet goes below zero).
 - Anomalies are planted as a few synthetic transactions (see the comment in `investors.ts`); `UNDER_REVIEW_SINCE` dates the account under review. `emailVerifiedOn` is synthetic.
 - `allocations.ts`: hand-written post-close workflow (confirm, mint, allocate, release).

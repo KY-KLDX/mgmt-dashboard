@@ -15,8 +15,8 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm ci` | Install |
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
-| `npm run verify:data` | 126 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 81 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run verify:data` | 128 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 82 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
@@ -66,14 +66,14 @@ These follow the KLDX Fees & Charges schedule, using standard fees.
 - **Delisting:** 1% at every delisting, including maturity.
 - **Deducted at source:** the distribution and service fees. Other fees are invoiced on 30-day terms.
 - **Not modelled:** small transaction fees (refund, transfer, trading). The subscription fee is waived.
-- **P&L revenue budget:** scaled to the all-fee level, about 2× the original budget (`src/data/pnl.ts`).
+- **P&L revenue budget:** scaled to the all-fee level and to the imported investor book: 4.7× the original distribution-only budget (`src/data/pnl.ts`). It was set after seeing 2026 revenue, so "% of target" is illustrative only.
 
 ## Phase 2 additions (synthetic data model)
 - **Secondary trading:** 25 planned trades in `src/data/tradeRows.ts` (Aug–Dec 2026). `investors.ts` builds `TRADES` from that plan so a seller never sells more than they hold (it may move a trade to another tranche the seller holds); `src/data/trades.ts` re-exports it. and `src/data/linkedAccounts.ts` (2 linked-account groups, by account ID).
 - **Holdings** = allocated subscriptions + bought − sold (`src/lib/selectors/holdings.ts`). Trades net to zero per tranche, so tranche totals, fees and revenue don't move; current holders, value bands and AUM split do.
 - **Surveillance alerts** are derived from the trades (price move > 8% vs the previous trade in that tranche; linked accounts trading with each other), never hand-written.
 - **Upcoming payments** (Investor Operations) and Finance's "due in 30 days" KPI share one selector, `upcomingPayments` in `operations.ts`.
-- **Revenue target:** the P&L revenue budget, with P&L rows (costs and budget) to Dec 2026 in `src/data/pnl.ts` (synthetic; Oct and Nov closed, Dec budget only). It is company-wide: Finance's Revenue by fee type shows the target line only for **All products** (there is no budget per product).
+- **Revenue target:** the P&L revenue budget, with P&L rows (costs and budget) to Dec 2026 in `src/data/pnl.ts` (synthetic; October to December closed, December with actuals). It is company-wide: Finance's Revenue by fee type shows the target line only for **All products** (there is no budget per product).
 - **Onboarding funnel** (sequential; a step counts only if every earlier step was reached): Registered → Email verified → KYC → AML → Approved → Deposited → Invested (ever allocated or bought tokens; a top-up alone doesn't count) → Holding now. It opens on All investors. `emailVerifiedOn` is synthetic and derived without the PRNG.
 - **Anomaly alerts** (group "Anomalies", rules in `activity.ts`, planted cases in `src/data/investors.ts` and TRD-025): money moved before verification, activity while under review (`UNDER_REVIEW_SINCE`), spend exceeds wallet (the only negative wallet, 64598, from TRD-025), withdrawal after bank change, dormant account spike (120+ days, RM 100k+).
 - **Layout:** Investor Ops uses option D (see Round 4 below). Value bands moved to Issuers → Investor AUM (with the Concentrated badge). Issuers' pace panel is "Subscription run-rate"; Who invests is **people dots** (decided 21 Dec): one row per issuer, one block per tranche with one dot per investor, each investor type on a fresh line, Sophisticated pale, plus an "All" block of unique people; sortable; two columns from 1280px (reading top to bottom, then the next column).
@@ -90,6 +90,7 @@ The investor base comes from two Tableau exports supplied by the product owner (
 - **Revenue budget** is scaled to the new book: 4.7× the original distribution-only budget, subscriptions budget 2.5× (`src/data/pnl.ts`). December now has P&L actuals.
 - **Investor profile** (Issuers): counts by age group, gender, state, residence, net worth, income source, holding strategy, occupation, industry and investor type, plus referrals. Selectors: `profileBreakdown`, `referrals` in `src/lib/selectors/investors.ts`.
 - Trades change who holds what, so 155 investors hold tokens now (149 in the export) while the total held still equals Σ Token Value.
+- **Invested** in the funnel is 182, not the export's 192. Of the 192 with money, 179 were allocated tokens and 13 only have money pending in open tranches (not invested yet; `verify:data` checks 179 + 13). The funnel adds 3 people who hold no money in the export but bought tokens in the **synthetic** secondary trades. Those trades also explain Holding now 155 vs 149. Known gap: restricting trade buyers to investors with money in the export would remove it.
 
 ## Round 4 additions
 - **Downloads:** one icon button (`ExportMenu`) with CSV, Excel (.xlsx) and PDF, on Activity, Alerts, the investor table and Finance's tranche position. Writers are in-house in `src/lib/export.ts` (no dependency). Exports cover every row in the current tab/period/filters, not only the visible page. They carry account ID and name, never contact fields.
@@ -99,6 +100,9 @@ The investor base comes from two Tableau exports supplied by the product owner (
 - **Investor Ops layout (decided 15 Dec, option D):** row 1 = Onboarding funnel (wide) · Risk rating; row 2 = Recent activity · Upcoming payments; row 3 = Account alerts, full width. The `?layout=` review options are removed.
 
 ## Open items / likely next steps
+- **Confirm the money mapping** of the database export with Finance (what Token Amount, Inital Token Amount and Token Value mean). Every RM figure depends on it; see the export section above.
+- **Replace the revenue budget** with Finance's real 2026 budget; the current one is scaled to fit the synthetic book.
+- **AML backlog in the export:** some accounts show AML pending for 1,000+ days. Ask compliance whether they are real backlog or stale statuses.
 - **Persist recorded payments and share them** with named editors, plus an audit log. This needs a store or backend, and access control.
 - **Decide whether recording a release** should move a tranche from Closed to Issued.
 - **Confirm the profit timing** (half-yearly vs at maturity) and the invoicing rules above.

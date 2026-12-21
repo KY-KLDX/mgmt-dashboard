@@ -153,7 +153,7 @@ export function WhoInvestsPanel() {
                 );
               })}
               <span className="w-px self-stretch bg-line" aria-hidden />
-              <span className="flex flex-col items-center gap-0.5" title={detailText(`${issuerShort(r.issuerId)} whole raise`, r, 'unique investors')}>
+              <span tabIndex={0} className="flex flex-col items-center gap-0.5 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" title={detailText(`${issuerShort(r.issuerId)} whole raise`, r, 'unique investors')} aria-label={detailText(`${issuerShort(r.issuerId)} whole raise`, r, 'unique investors')}>
                 <span className="p-1"><DotBlock counts={r.investors} cols={14} /></span>
                 <span className="text-[10.5px] text-ink-3">All</span>
               </span>

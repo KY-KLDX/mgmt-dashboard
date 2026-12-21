@@ -34,7 +34,7 @@ export function RevenueTargetPanel() {
   const scale = Math.max(1, fc) * 1.04;
   return (
     <Panel icon={Coins} title="Revenue vs target" scope="snapshot"
-      info="All fees earned each month in 2026 against the monthly revenue budget from the P&L (synthetic). Forecast = year to date ÷ months elapsed × 12.">
+      info="All fees earned each month in 2026 against the monthly revenue budget from the P&L. The budget is synthetic and was scaled to the imported investor book, so % of target is illustrative, not a real result. Forecast = year to date ÷ months elapsed × 12.">
       <div className="px-6 pb-5">
         <div className="h-[220px]" role="img" aria-label={`Monthly revenue in 2026 against budget. ${rmCompact(ytd)} so far of ${rmCompact(fyBudget)} full-year target.`}>
           <ResponsiveContainer width="100%" height="100%">

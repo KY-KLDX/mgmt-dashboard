@@ -1,4 +1,4 @@
-import { addDays } from './asOf';
+import { AS_OF, addDays } from './asOf';
 import { INVESTORS } from './investors';
 
 /**
@@ -55,7 +55,7 @@ export function riskProfileFor(investorId: string): RiskProfile {
   const cleared = level === 'High' && h % 3 !== 0 && inv?.amlCompletedOn ? addDays(inv.amlCompletedOn, 5 + (h % 20)) : null;
   return {
     investorId, factors, level,
-    review: level !== 'High' ? 'Not required' : cleared && cleared <= '2026-12-31' ? 'Cleared' : 'Pending review',
-    reviewedOn: cleared && cleared <= '2026-12-31' ? cleared : null,
+    review: level !== 'High' ? 'Not required' : cleared && cleared <= AS_OF ? 'Cleared' : 'Pending review',
+    reviewedOn: cleared && cleared <= AS_OF ? cleared : null,
   };
 }
