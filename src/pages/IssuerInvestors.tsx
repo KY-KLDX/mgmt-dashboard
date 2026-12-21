@@ -135,9 +135,9 @@ export function WhoInvestsPanel() {
         {WHO_CLASSES.map((c, i) => <span key={c} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full ring-1 ring-line" style={{ background: DOT_COLOR[i] }} />{c}</span>)}
         <span className="text-ink-3">· 1 dot = 1 investor · All = unique people across the issuer’s tranches</span>
       </div>
-      <ul className="mx-6 mb-5 divide-y divide-line">
+      <ul className="mx-6 mb-5 xl:columns-2 xl:gap-10">
         {rows.map((r) => (
-          <li key={r.issuerId} data-testid="who-row" className="grid grid-cols-1 gap-x-5 gap-y-2 py-3 md:grid-cols-[minmax(150px,200px)_minmax(0,1fr)]">
+          <li key={r.issuerId} data-testid="who-row" className="grid break-inside-avoid grid-cols-1 gap-x-5 gap-y-2 border-t border-line py-3 first:border-t-0 md:grid-cols-[minmax(150px,200px)_minmax(0,1fr)] xl:grid-cols-1">
             <button onClick={() => openDrawer({ kind: 'issuer', id: r.issuerId })} className="min-w-0 self-start text-left">
               <span className="block truncate text-[13.5px] font-semibold">{issuerShort(r.issuerId)}</span>
               <span className="num block text-[12px] text-ink-2">{r.tranches.length} tranche{r.tranches.length > 1 ? 's' : ''} · {rmCompact(r.totalAmount)}</span>
