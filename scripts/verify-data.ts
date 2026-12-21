@@ -247,9 +247,17 @@ check('Upcoming payments: funding received never exceeds the amount; overdue onl
 const bandNow = bands(DEFAULT_BANDS);
 check('Investor AUM tiles = Σ bands = Σ current holdings', eq(bandNow.reduce((a, b) => a + b.amount, 0), activeInvestors().reduce((a, m) => a + m.current, 0)));
 const who = whoInvests();
-check('Who invests: every waffle adds up to 100 squares', who.every((w) => [w.amount, w.investors, ...w.tranches.flatMap((t) => [t.amount, t.investors])].every((v) => sharesOf(v).reduce((a, b) => a + b, 0) === 100)));
+check('Who invests: every class split adds up to 100%', who.every((w) => [w.amount, w.investors, ...w.tranches.flatMap((t) => [t.amount, t.investors])].every((v) => sharesOf(v).reduce((a, b) => a + b, 0) === 100)));
 check('Who invests: issuer amount = Σ its tranches; unique investors ≤ Σ tranche investors', who.every((w) => eq(w.totalAmount, w.tranches.reduce((a, t) => a + t.amount.reduce((x, y) => x + y, 0), 0)) && w.totalInvestors <= w.tranches.reduce((a, t) => a + t.investors.reduce((x, y) => x + y, 0), 0)));
 check('Who invests: Σ class investors = unique investors per issuer', who.every((w) => w.investors.reduce((a, b) => a + b, 0) === w.totalInvestors));
+{
+  // People dots: one dot per investor. A tranche's dots = its distinct subscribers (allocated + pending).
+  const subsBy = new Map<string, Set<string>>();
+  for (const x of SUBSCRIPTIONS) if (x.status === 'Allocated' || x.status === 'Pending') subsBy.set(x.trancheId, (subsBy.get(x.trancheId) ?? new Set()).add(x.investorId));
+  check('Who invests dots: each tranche shows one dot per distinct subscriber', who.every((w) => w.tranches.every((t) => t.investors.reduce((a, b) => a + b, 0) === (subsBy.get(t.trancheId)?.size ?? 0))));
+  check('Who invests dots: 1 dot = 1 investor holds (largest tranche block ≤ 60 people)', Math.max(...who.flatMap((w) => w.tranches.map((t) => t.investors.reduce((a, b) => a + b, 0)))) <= 60);
+  check('Who invests dots: the All block = unique investors per issuer', who.every((w) => w.investors.reduce((a, b) => a + b, 0) === w.totalInvestors));
+}
 // Executive Overview.
 const fyRows = feesByMonth(th, FY_MONTHS);
 const ytdFees = feesIn(th, '2026-01-01', AS_OF);

@@ -208,6 +208,12 @@ export function sharesOf(values: number[]): number[] {
   return out;
 }
 
+/** Share of investors (people) who are not Sophisticated, 0–100. Used to sort Who invests. */
+export function nonSophisticatedShare(x: ClassSplit): number {
+  const s = sharesOf(x.investors);
+  return s[1] + s[2];
+}
+
 /**
  * Who subscribed, by investor class: allocated plus pending subscriptions (primary market), per tranche and
  * per issuer. Issuer investor counts are unique (one investor can hold several of the issuer's tranches).

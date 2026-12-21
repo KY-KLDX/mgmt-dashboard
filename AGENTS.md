@@ -15,8 +15,8 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm ci` | Install |
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
-| `npm run verify:data` | 123 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 79 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run verify:data` | 126 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 80 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
@@ -76,7 +76,7 @@ These follow the KLDX Fees & Charges schedule, using standard fees.
 - **Revenue target:** the P&L revenue budget, with P&L rows (costs and budget) to Dec 2026 in `src/data/pnl.ts` (synthetic; Oct and Nov closed, Dec budget only). It is company-wide: Finance's Revenue by fee type shows the target line only for **All products** (there is no budget per product).
 - **Onboarding funnel** (sequential; a step counts only if every earlier step was reached): Registered → Email verified → KYC → AML → Approved → Deposited → Invested (ever allocated or bought tokens; a top-up alone doesn't count) → Holding now. It opens on All investors. `emailVerifiedOn` is synthetic and derived without the PRNG.
 - **Anomaly alerts** (group "Anomalies", rules in `activity.ts`, planted cases in `src/data/investors.ts` and TRD-025): money moved before verification, activity while under review (`UNDER_REVIEW_SINCE`), spend exceeds wallet (the only negative wallet, 64598, from TRD-025), withdrawal after bank change, dormant account spike (120+ days, RM 100k+).
-- **Layout:** Investor Ops uses option D (see Round 4 below). Value bands moved to Issuers → Investor AUM (with the Concentrated badge). Issuers' pace panel is "Subscription run-rate"; Who invests is a matrix of split squares, one per tranche.
+- **Layout:** Investor Ops uses option D (see Round 4 below). Value bands moved to Issuers → Investor AUM (with the Concentrated badge). Issuers' pace panel is "Subscription run-rate"; Who invests is **people dots** (decided 21 Dec): one row per issuer, one block per tranche with one dot per investor, each investor type on a fresh line, Sophisticated pale, plus an "All" block of unique people; sortable.
 
 ## Investor data from the database export (15 Dec 2026, as at 31 Dec 2026)
 The investor base comes from two Tableau exports supplied by the product owner (synthetic, modelled closely on the KLDX database): *Individual Investors* (1,861 rows) and *User Account Balances* (227 rows).

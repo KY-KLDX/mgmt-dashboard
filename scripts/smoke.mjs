@@ -187,8 +187,9 @@ await nav(/Issuers/); await p.waitForTimeout(400);
 check('Issuers: Investor AUM (with concentration) and Subscription run-rate', /Concentrated|Normal/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Investor AUM' }) }).innerText()) && /needs RM [\d.]+k\/day/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Subscription run-rate' }) }).innerText()));
 const who = p.locator('section', { has: p.locator('h2', { hasText: 'Who invests' }) });
 const w1 = await who.innerText();
-await who.getByRole('tab', { name: 'By investors' }).click(); await p.waitForTimeout(150);
-check('Issuers: Who invests has one split square per tranche with subscribers (29) and toggles by investors', /Meranti Hartanah Development/.test(w1) && (await who.getByTestId('who-square').count()) === 29 && (await who.innerText()) !== w1);
+{ const dots = await who.getByTestId('who-dot').count(); check('Issuers: Who invests shows people dots, one block per tranche with subscribers (29)', /Meranti Hartanah Development/.test(w1) && (await who.getByTestId('who-tranche').count()) === 29 && dots > 300, `${dots} dots`); }
+await who.getByLabel('Sort').selectOption('n'); await p.waitForTimeout(150);
+check('Issuers: Who invests sorts by most tranches (Meranti Hartanah, 5, first)', /Meranti Hartanah/.test(await who.getByTestId('who-row').first().innerText()));
 check('Issuers: Who invests shows counts only (no investor IDs)', !/\b\d{5} · /.test(await who.innerText()));
 const prof = p.locator('section', { has: p.locator('h2', { hasText: 'Investor profile' }) });
 check('Issuers: Investor profile breaks down 493 fully verified investors and lists referrals', /493 investors/.test(await prof.innerText()) && (await prof.getByTestId('referrals').locator('li').count()) > 0);

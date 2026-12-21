@@ -19,8 +19,8 @@ Other scripts:
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run build` | Production build to `dist/` |
 | `npm run build:single` | Single self-contained HTML file in `dist-single/` (for sharing) |
-| `npm run verify:data` | 123 reconciliation checks on the synthetic dataset |
-| `npm run smoke` | 79 browser checks (including phone-width checks): header search, download menu (CSV / Excel / PDF), list pages, risk popover, Subscription progress groups / sort / product filter, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
+| `npm run verify:data` | 126 reconciliation checks on the synthetic dataset |
+| `npm run smoke` | 80 browser checks (including phone-width checks): header search, download menu (CSV / Excel / PDF), list pages, risk popover, Subscription progress groups / sort / product filter, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
 
 No backend, database, login, API key or external service is required. Fonts load from Google Fonts. If they are unavailable, the app falls back to system fonts.
 
@@ -50,7 +50,7 @@ Each page shows at most four KPI cards. Supporting detail sits behind the (i) ic
    - **All investors** (name with account ID, searchable by either): sorted by what needs a manual check first, with a Notes column, filters by tranche and subscription status, and a download menu.
    - Panel titles carry a small tag: a calendar and the date range when the period selector changes them, or a clock and "as at" when they show the latest position. Investor information is always the latest snapshot.
    - Period dates are typed and shown day first (dd/mm/yyyy), whatever the browser's locale.
-4. **Issuers**: **Investor AUM** (RM 1m or more vs below, with band bars and a Concentrated flag; this replaces Value bands on Investor Operations), **Subscription run-rate** (open tranches: required vs actual daily subscriptions), **Who invests** (one row per issuer, one split square per tranche filled by investor class, by amount or by investors; hover for exact figures; counts only, no IDs), **Investor profile** (counts by age, gender, state, net worth, income source, holding strategy, occupation, industry or investor type for fully verified, invested or all registered investors, plus the referral list), then the 30/60/90-day timeline and obligations table.
+4. **Issuers**: **Investor AUM** (RM 1m or more vs below, with band bars and a Concentrated flag; this replaces Value bands on Investor Operations), **Subscription run-rate** (open tranches: required vs actual daily subscriptions), **Who invests** as people dots (one row per issuer; one block per tranche with one dot per investor, each investor type starting a fresh line, Sophisticated pale so Retail and Angel stand out; an "All" block counts unique people; sort by name, most tranches, biggest raise or most non-sophisticated; hover for the split by people and by money; counts only, no IDs), **Investor profile** (counts by age, gender, state, net worth, income source, holding strategy, occupation, industry or investor type for fully verified, invested or all registered investors, plus the referral list), then the 30/60/90-day timeline and obligations table.
 5. **Technology**: incidents, top five risks with a linked risk matrix, resilience measures.
 6. **Governance**: My Actions, CEO & SMT, Board, Policies & applications, All.
 

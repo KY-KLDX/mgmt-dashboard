@@ -9,10 +9,9 @@ import { int, pct, rmCompact } from '../lib/format';
 import { issuerShort } from '../lib/selectors/finance';
 import { investorLabelById } from '../lib/identity';
 import { PROFILE_FIELDS, bands, profileBreakdown, referrals, type ProfileFieldKey, type ProfileScope } from '../lib/selectors/investors';
-import { WHO_CLASSES, sharesOf, subscriptionProgress, whoInvests, type ClassSplit } from '../lib/selectors/operations';
+import { WHO_CLASSES, nonSophisticatedShare, sharesOf, subscriptionProgress, whoInvests, type ClassSplit } from '../lib/selectors/operations';
 import { useApp } from '../state/AppState';
 
-const CLASS_COLOR = ['var(--fee-1)', 'var(--fee-2)', 'var(--fee-3)'];
 
 /** Investor AUM: current holdings split at the top value band, then the four bands. Same numbers as Value bands. */
 export function InvestorAumPanel() {
@@ -91,67 +90,77 @@ export function OnPacePanel() {
   );
 }
 
-/** One square per tranche, filled bottom-up in proportion to each investor class. */
-function SplitSquare({ shares, label }: { shares: number[]; label: string }) {
-  const total = shares.reduce((a, b) => a + b, 0);
+/** Sophisticated is the usual case, so it is a pale tint; Retail and Angel carry the colour. Fee palette (validated). */
+const DOT_COLOR = ['color-mix(in srgb, var(--fee-1) 28%, rgb(var(--surface)))', 'var(--fee-2)', 'var(--fee-3)'];
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+/** One block of dots per tranche: one dot per investor, each investor type starting on a fresh line, top-left aligned. */
+function DotBlock({ counts, cols }: { counts: number[]; cols: number }) {
   return (
-    <span role="img" aria-label={label} data-testid="who-square" className="flex h-9 w-9 flex-col-reverse overflow-hidden rounded-[5px] bg-sunken ring-1 ring-line">
-      {total > 0 && shares.map((n, i) => n > 0 && <span key={i} style={{ height: `${n}%`, background: CLASS_COLOR[i] }} />)}
+    <span className="flex flex-col gap-[2px]" style={{ width: cols * 8 - 2 }}>
+      {counts.map((n, i) => n > 0 && (
+        <span key={i} className="grid gap-[2px]" style={{ gridTemplateColumns: `repeat(${cols}, 6px)` }}>
+          {Array.from({ length: n }, (_, k) => <span key={k} data-testid="who-dot" className="h-[6px] w-[6px] rounded-full" style={{ background: DOT_COLOR[i] }} />)}
+        </span>
+      ))}
     </span>
   );
 }
 
-const shortTranche = (name: string) => name.replace(/^.*? (Note|Bond|Green Sukuk|Sukuk|Income Fund|Fund|Equity)( \d+)?$/, (_, a: string, b: string | undefined) => `${a}${b ?? ''}`);
-const splitText = (s: number[]) => WHO_CLASSES.map((c, i) => `${c} ${s[i]}%`).join(', ');
+const detailText = (name: string, x: ClassSplit, people: string) => {
+  const pp = sharesOf(x.investors), pa = sharesOf(x.amount);
+  return `${name}: ${rmCompact(sum(x.amount))} from ${sum(x.investors)} ${people}. ${WHO_CLASSES.map((c, i) => `${c} ${pp[i]}% of ${people}, ${pa[i]}% of money`).join('; ')}`;
+};
 
-/** Who invests: a matrix with one row per issuer and one split square per tranche, plus the issuer's combined split. */
+type WhoSort = 'name' | 'n' | 'rm' | 'non';
+
+/**
+ * Who invests: people dots. One row per issuer; one block per tranche (oldest first) with one dot per investor,
+ * coloured by investor type, plus the issuer's whole raise (unique people). Counts only, no investor IDs.
+ */
 export function WhoInvestsPanel() {
   const { openDrawer } = useApp();
-  const [mode, setMode] = useState<'amount' | 'investors'>('amount');
-  const rows = whoInvests();
-  const pick = (x: ClassSplit) => (mode === 'amount' ? x.amount : x.investors);
+  const [sort, setSort] = useState<WhoSort>('name');
+  const rows = [...whoInvests()].sort(
+    sort === 'n' ? (a, b) => b.tranches.length - a.tranches.length || issuerShort(a.issuerId).localeCompare(issuerShort(b.issuerId))
+      : sort === 'rm' ? (a, b) => b.totalAmount - a.totalAmount
+        : sort === 'non' ? (a, b) => nonSophisticatedShare(b) - nonSophisticatedShare(a)
+          : (a, b) => issuerShort(a.issuerId).localeCompare(issuerShort(b.issuerId)));
   return (
-    <Panel icon={PieChart} title="Who invests" scope="snapshot" info="Investor class mix of each issuer’s tranches: allocated and pending subscriptions (primary market). Each square is one tranche, filled in proportion to the classes; hover for exact figures. Issuer investor counts are unique people. Counts only, no investor IDs."
-      actions={<Tabs label="Measure" value={mode} onChange={setMode} tabs={[{ key: 'amount', label: 'By amount' }, { key: 'investors', label: 'By investors' }]} />}>
+    <Panel icon={PieChart} title="Who invests" scope="snapshot"
+      info="One dot per investor, by investor type, for each tranche's allocated and pending subscriptions (primary market). Each type starts on a new line. Sophisticated is pale because it is the usual case. All = the issuer's whole raise, counting each person once. Hover a block for its figures, including the split by money; click to open the tranche. Counts only, no investor IDs."
+      actions={<div className="w-44"><Select id="who-sort" label="Sort" hideLabel value={sort} onChange={(v) => setSort(v as WhoSort)}
+        options={[{ value: 'name', label: 'Issuer name' }, { value: 'n', label: 'Most tranches' }, { value: 'rm', label: 'Biggest raise' }, { value: 'non', label: 'Most non-sophisticated' }]} /></div>}>
       <div className="flex flex-wrap gap-x-4 gap-y-1 px-6 pb-3 text-[12.5px] text-ink-2">
-        {WHO_CLASSES.map((c, i) => <span key={c} className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-[3px]" style={{ background: CLASS_COLOR[i] }} />{c}</span>)}
-        <span className="text-ink-3">· one square = one tranche</span>
+        {WHO_CLASSES.map((c, i) => <span key={c} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full ring-1 ring-line" style={{ background: DOT_COLOR[i] }} />{c}</span>)}
+        <span className="text-ink-3">· 1 dot = 1 investor · All = unique people across the issuer’s tranches</span>
       </div>
-      <div className="mx-6 mb-5 overflow-hidden rounded-xl border border-line">
-        <ul className="divide-y divide-line">
-          {rows.map((r) => {
-            const s = sharesOf(pick(r));
-            return (
-              <li key={r.issuerId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[minmax(160px,240px)_120px_minmax(0,1fr)]">
-                <button onClick={() => openDrawer({ kind: 'issuer', id: r.issuerId })} className="min-w-0 text-left">
-                  <span className="block truncate text-[13.5px] font-semibold">{issuerShort(r.issuerId)}</span>
-                  <span className="num block text-[12px] text-ink-2">{rmCompact(r.totalAmount)} · {r.totalInvestors} investors</span>
-                </button>
-                <div className="flex gap-2">
-                  {r.tranches.map((t) => {
-                    const ts = sharesOf(pick(t));
-                    const label = `${t.trancheId} ${t.name}: ${splitText(ts)} · ${mode === 'amount' ? rmCompact(t.amount.reduce((a, b) => a + b, 0)) : `${t.investors.reduce((a, b) => a + b, 0)} investors`}`;
-                    return (
-                      <button key={t.trancheId} onClick={() => openDrawer({ kind: 'tranche', id: t.trancheId })} title={label}
-                        className="flex flex-col items-center gap-0.5 rounded-md p-0.5 hover:bg-sunken/60">
-                        <SplitSquare shares={ts} label={label} />
-                        <span className="num max-w-[56px] truncate text-[10.5px] text-ink-3">{shortTranche(t.name)}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="col-span-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] md:col-span-1">
-                  {WHO_CLASSES.map((c, i) => (
-                    <span key={c} className="num inline-flex items-center gap-1.5 text-ink-2">
-                      <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: CLASS_COLOR[i] }} />{c} <b className="text-ink">{s[i]}%</b>
-                    </span>
-                  ))}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+      <ul className="mx-6 mb-5 divide-y divide-line">
+        {rows.map((r) => (
+          <li key={r.issuerId} data-testid="who-row" className="grid grid-cols-1 gap-x-5 gap-y-2 py-3 md:grid-cols-[minmax(150px,200px)_minmax(0,1fr)]">
+            <button onClick={() => openDrawer({ kind: 'issuer', id: r.issuerId })} className="min-w-0 self-start text-left">
+              <span className="block truncate text-[13.5px] font-semibold">{issuerShort(r.issuerId)}</span>
+              <span className="num block text-[12px] text-ink-2">{r.tranches.length} tranche{r.tranches.length > 1 ? 's' : ''} · {rmCompact(r.totalAmount)}</span>
+            </button>
+            <div className="flex flex-wrap items-start gap-3">
+              {r.tranches.map((t) => {
+                const label = detailText(`${t.trancheId} ${t.name}`, t, 'investors');
+                return (
+                  <button key={t.trancheId} data-testid="who-tranche" onClick={() => openDrawer({ kind: 'tranche', id: t.trancheId })} title={label} aria-label={label}
+                    className="rounded-md p-1 hover:bg-sunken/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+                    <DotBlock counts={t.investors} cols={10} />
+                  </button>
+                );
+              })}
+              <span className="w-px self-stretch bg-line" aria-hidden />
+              <span className="flex flex-col items-center gap-0.5" title={detailText(`${issuerShort(r.issuerId)} whole raise`, r, 'unique investors')}>
+                <span className="p-1"><DotBlock counts={r.investors} cols={14} /></span>
+                <span className="text-[10.5px] text-ink-3">All</span>
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
