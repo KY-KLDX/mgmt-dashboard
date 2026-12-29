@@ -16,13 +16,27 @@ for (const c of PROFILE_CHANGES.filter((x) => x.status === 'Pending review')) {
   pendingChange.set(c.investorId, [...(pendingChange.get(c.investorId) ?? []), c.type.toLowerCase()]);
 }
 
-export function manualCheck(m: InvestorMetrics, th: Thresholds): ManualCheck {
+/**
+ * The onboarding step an investor is stuck at, and for how long (operations' "Waiting" column).
+ * KYC: days since they started KYC. AML: days since KYC was approved (screening starts then). null once both are done
+ * or before KYC was ever started. There is no KYC expiry, so a finished step carries no day count.
+ */
+export function waitingStep(i: InvestorMetrics['inv']): { step: 'KYC' | 'AML'; days: number; since: string } | null {
+  if (isKycIncomplete(i)) return { step: 'KYC', days: daysBetween(i.onboardingStartedOn!, AS_OF), since: 'since KYC started' };
+  if (isAmlIncomplete(i)) return { step: 'AML', days: daysBetween(i.kycCompletedOn!, AS_OF), since: 'since KYC approved' };
+  return null;
+}
+
+/** The checks other than waiting on KYC or AML (those have their own column). */
+export const otherChecks = (m: InvestorMetrics, th: Thresholds) => manualCheck(m, th, false).note;
+
+export function manualCheck(m: InvestorMetrics, th: Thresholds, withOnboarding = true): ManualCheck {
   const i = m.inv;
   const notes: string[] = [];
   const ranks: number[] = [];
   const age = onboardingAge(i);
-  if (isAmlIncomplete(i)) { ranks.push(0); notes.push(`AML screening pending · ${daysBetween(i.kycCompletedOn!, AS_OF)}d since KYC`); }
-  if (isKycIncomplete(i)) { ranks.push(1); notes.push(`KYC not complete · ${age}d since registering${age > th.onboardingStaleDays ? ' (stale)' : ''}`); }
+  if (isAmlIncomplete(i)) { ranks.push(0); if (withOnboarding) notes.push(`AML screening pending · ${daysBetween(i.kycCompletedOn!, AS_OF)}d since KYC`); }
+  if (isKycIncomplete(i)) { ranks.push(1); if (withOnboarding) notes.push(`KYC not complete · ${age}d since registering${age > th.onboardingStaleDays ? ' (stale)' : ''}`); }
   if (i.amlCompletedOn && !i.approvedOn) { ranks.push(2); notes.push('Verified, awaiting account approval'); }
   const ch = pendingChange.get(i.id);
   if (ch) { ranks.push(2); notes.push(`Check changed ${ch.join(', ')}`); }

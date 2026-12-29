@@ -1,9 +1,8 @@
 // Finance tranche table: KLDX fees vs issuer pass-through vs pay-outs, due-date colours,
-// a plain 'next action', and a nested payment schedule recorded one line at a time.
-import { DateField } from '../components/ui/DateField';
+// a plain 'next action', and a nested payment schedule ticked done one line at a time.
 import { ExportMenu } from '../components/ui/ExportMenu';
 import type { ExportTable } from '../lib/export';
-import { Check, ChevronDown, ChevronRight, Pencil, RotateCcw, Wallet, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, RotateCcw, Wallet, X } from 'lucide-react';
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
 import { SearchInput, Select, Tabs } from '../components/ui/Primitives';
@@ -15,7 +14,7 @@ import { issuerShort, type TrancheStats } from '../lib/selectors/finance';
 import { dueIn, feeInvoices, feesByTranche, invoiceState, type Entry, type InvoiceState, type StepState } from '../lib/selectors/fees';
 import { allocationTracker } from '../lib/selectors/operations';
 import { useApp } from '../state/AppState';
-import { invoiceOp, stepOp, type Change, type Editor, type Op, type Tone } from './FinanceEdit';
+import { ME, doneOp, undoneOp, type Change, type Editor, type Op, type Tone } from './FinanceEdit';
 
 export type Flow = { steps: StepState[]; next: StepState | null };
 export type InvRecords = Record<string, { date: string; ref: string; by: string }>;
@@ -204,9 +203,14 @@ export function FinanceTables({ stats, flows, records, setRecords, invRecords, s
       setHistory((h) => [...h, { records, invRecords, log }]);
       const r = { ...records }; const ir = { ...invRecords };
       const at = `${AS_OF_LABEL.split(',')[0]}, ${new Date().toTimeString().slice(0, 5)}`;
-      ops.forEach((o) => { if (o.type === 'entry') r[o.key] = [...(r[o.key] ?? []), o.entry]; else ir[o.id] = o.rec; });
+      ops.forEach((o) => {
+        if (o.type === 'entry') r[o.key] = [...(r[o.key] ?? []), o.entry];
+        else if (o.type === 'inv') ir[o.id] = o.rec;
+        else if (o.inv) delete ir[o.key];
+        else r[o.key] = (r[o.key] ?? []).filter((e) => e.by !== ME);
+      });
       setRecords(r); setInvRecords(ir);
-      setLog([...log, ...ops.map((o) => ({ key: o.type === 'entry' ? o.key : o.id, at, tranche: o.tranche, field: o.field, was: o.was, now: o.now, by: 'Finance User (you)' }))]);
+      setLog([...log, ...ops.map((o) => ({ key: o.type === 'inv' ? o.id : o.key, at, tranche: o.tranche, field: o.field, was: o.was, now: o.now, by: 'Finance User (you)' }))]);
       toast(`Saved · ${ops[0].field}`);
     },
     undo: () => {
@@ -252,8 +256,8 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
   rows.sort((a, b) => a.action.p - b.action.p || firstDue(a).localeCompare(firstDue(b)));
   const sum = (f: (r: Row) => number) => rows.reduce((a, r) => a + f(r), 0);
   const exportPosition = (): ExportTable => ({ name: 'kldx-tranche-position', title: 'Tranche position', header:
-    ['Tranche', 'ID', 'Stage', 'Target', 'Subscribed / raised', 'KLDX fees earned', 'KLDX fees owed', 'Fees owed due', 'Issuer payment due', 'Issuer due date', 'Due to pay out', 'Pay-out date', 'Next action'],
-    rows: rows.map((r) => { const o = [...r.owed].sort((a, b) => a.due.localeCompare(b.due))[0]; const i = r.issuerDue[0]; const p = r.payable[0]; return [r.s.tranche.name, r.s.tranche.id, r.s.tranche.stage, r.s.tranche.target, isLive(r.s) ? r.s.pending : r.s.successful, r.fees, r.owed.reduce((a, x) => a + x.amount, 0), o?.due ?? '', i?.amount ?? 0, i?.due ?? '', p?.amount ?? 0, p?.due ?? '', r.action.text]; }),
+    ['Tranche', 'ID', 'Issuer', 'Stage', 'Target', 'Subscribed / raised', 'KLDX fees earned', 'KLDX fees owed', 'Fees owed due', 'Issuer payment due', 'Issuer due date', 'Due to pay out', 'Pay-out date', 'Next action'],
+    rows: rows.map((r) => { const o = [...r.owed].sort((a, b) => a.due.localeCompare(b.due))[0]; const i = r.issuerDue[0]; const p = r.payable[0]; return [r.s.tranche.name, r.s.tranche.id, issuerShort(r.s.tranche.issuerId), r.s.tranche.stage, r.s.tranche.target, isLive(r.s) ? r.s.pending : r.s.successful, r.fees, r.owed.reduce((a, x) => a + x.amount, 0), o?.due ?? '', i?.amount ?? 0, i?.due ?? '', p?.amount ?? 0, p?.due ?? '', r.action.text]; }),
   });
 
   return (
@@ -268,10 +272,10 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
         </span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[980px] border-separate border-spacing-0 text-left text-[13px] [&>tbody>tr>td]:px-2.5 [&>thead>tr>th]:px-2.5">
+        <table className="w-full min-w-[1000px] border-separate border-spacing-0 text-left text-[13px] [&>tbody>tr>td]:px-2.5 [&>thead>tr>th]:px-2.5">
           <caption className="sr-only">Tranche position</caption>
           <thead><tr>
-            {['Tranche', 'Funding', 'KLDX fees', 'Issuer payment due', 'Due to pay out', 'Next action', ''].map((h, i) => <th key={i} scope="col" className={`${TH} ${i === 0 ? 'pl-6' : ''}`}>{h}</th>)}
+            {['Tranche', 'Issuer', 'Funding', 'KLDX fees', 'Issuer payment due', 'Due to pay out', 'Next action', ''].map((h, i) => <th key={i} scope="col" className={`${TH} ${i === 0 ? 'pl-6' : ''}`}>{h}</th>)}
           </tr></thead>
           <tbody>
             {rows.map((r) => {
@@ -282,6 +286,7 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
                 <Fragment key={t.id}>
                   <tr className={`cursor-pointer ${isOpen ? 'bg-accent-soft/50' : 'hover:bg-sunken/60'}`} onClick={toggle}>
                     <td className={`${TD} pl-6`}><span className="whitespace-nowrap"><span className="block font-semibold">{t.id}</span><span className="block text-[12px] text-ink-2">{t.name}</span></span></td>
+                    <td className={TD}><button onClick={(e) => { e.stopPropagation(); setIssuer(issuer === t.issuerId ? '' : t.issuerId); }} title={issuer === t.issuerId ? 'Show all issuers' : `Show only ${issuerShort(t.issuerId)}`} className="block max-w-[110px] text-left text-[12.5px] leading-snug text-ink-2 hover:text-accent-ink hover:underline">{issuerShort(t.issuerId)}</button></td>
                     <td className={TD} onMouseMove={(e) => setTip({ s: r.s, x: e.clientX, y: e.clientY })} onMouseLeave={() => setTip(null)}><FundingCell s={r.s} /></td>
                     <td className={TD}><FeesCell r={r} /></td>
                     <td className={TD}><Money items={r.issuerDue} settled={r.redeemed} /></td>
@@ -289,13 +294,14 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
                     <td className={TD}><NextAction r={r} /></td>
                     <td className={`${TD} w-10 pr-4`}><button onClick={(e) => { e.stopPropagation(); toggle(); }} aria-expanded={isOpen} aria-label={`${isOpen ? 'Collapse' : 'Expand'} ${t.name}`} className="grid h-7 w-7 place-items-center rounded-lg hover:bg-sunken">{isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button></td>
                   </tr>
-                  {isOpen && <tr><td colSpan={7} className="border-b border-line bg-canvas/60 p-0"><Detail r={r} ed={ed} onClose={toggle} /></td></tr>}
+                  {isOpen && <tr><td colSpan={8} className="border-b border-line bg-canvas/60 p-0"><Detail r={r} ed={ed} onClose={toggle} /></td></tr>}
                 </Fragment>
               );
             })}
           </tbody>
           <tfoot><tr className="font-semibold">
             <td className="border-t-2 border-line px-3 py-2.5 pl-6">Total · {rows.length} tranches</td>
+            <td className="border-t-2 border-line px-3 py-2.5" />
             <td className="border-t-2 border-line px-3 py-2.5" />
             <td className="num border-t-2 border-line px-3 py-2.5"><span className="block whitespace-nowrap">Earned {rm(sum((r) => r.fees))}</span><span className="block whitespace-nowrap text-[11px]">Owed {rm(sum((r) => r.owed.reduce((a, x) => a + x.amount, 0)))} · <span className="text-crit">{rm(sum((r) => r.owed.filter((x) => dueIn(x.due) < 0).reduce((a, x) => a + x.amount, 0)))} overdue</span></span></td>
             <td className="num border-t-2 border-line px-3 py-2.5">{rm(sum((r) => r.issuerDue.reduce((a, x) => a + x.amount, 0)))}<span className="block text-[11px] font-normal text-ink-3">from issuers, for investors</span></td>
@@ -335,7 +341,6 @@ type SRow =
 
 function Detail({ r, ed, onClose }: { r: Row; ed: Editor; onClose: () => void }) {
   const t = r.s.tranche;
-  const [editing, setEditing] = useState<string | null>(null);
   const live = r.steps.length === 0;
   const totalOf = (xs: Item[]) => xs.reduce((a, x) => a + x.amount, 0);
   const figs: [string, ReactNode][] = [
@@ -369,16 +374,13 @@ function Detail({ r, ed, onClose }: { r: Row; ed: Editor; onClose: () => void })
       </div>
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left">
-          <thead><tr>{['No.', 'Due date', 'Item', 'Amount due', 'Received / paid', 'Date', 'Bank ref', 'Status', ''].map((h, i) => <th key={i} className={`${STH} ${i === 3 || i === 4 ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
+          <thead><tr>{['No.', 'Due date', 'Item', 'Amount due', 'Received / paid', 'Status', 'Done'].map((h, i) => <th key={i} className={`${STH} ${i === 3 || i === 4 ? 'text-right' : ''}`}>{h}</th>)}</tr></thead>
           <tbody>
             {sched.map((row, k) => {
-              const isEdit = editing === row.key;
               const change = lastChange(row.key);
               return (
-                <tr key={row.key} onDoubleClick={() => !isEdit && setEditing(row.key)} className={`${isEdit ? 'bg-accent-soft/50' : row.kind === 'fee' ? 'bg-sunken/30 hover:bg-sunken/50' : 'hover:bg-sunken/40'}`}>
-                  {isEdit
-                    ? <RowEditor row={row} n={k + 1} r={r} onCancel={() => setEditing(null)} onSave={(op) => { ed.apply([op]); setEditing(null); }} />
-                    : <ScheduleCells row={row} n={k + 1} r={r} change={change} onEdit={() => setEditing(row.key)} />}
+                <tr key={row.key} className={row.kind === 'fee' ? 'bg-sunken/30 hover:bg-sunken/50' : 'hover:bg-sunken/40'}>
+                  <ScheduleCells row={row} n={k + 1} r={r} change={change} onToggle={(op) => ed.apply([op])} />
                 </tr>
               );
             })}
@@ -386,7 +388,7 @@ function Detail({ r, ed, onClose }: { r: Row; ed: Editor; onClose: () => void })
         </table>
         {deducted.length > 0 && <p className="border-t border-line px-3 py-2 text-[11.5px] text-ink-3">Not listed because they are deducted at source: {deducted.map((i) => `${feeName(i.inv.fee).toLowerCase()} ${rm(i.inv.amount)}`).join(', ')}. Shaded rows are KLDX fee invoices.</p>}
       </div>
-      <p className="mt-2 text-[11.5px] text-ink-3">To record a payment, click ✎ (or double-click the line), fill in the amount, date and bank ref, then ✓. Esc cancels. Prototype: records are kept in this browser only and reset when the page reloads.</p>
+      <p className="mt-2 text-[11.5px] text-ink-3">Tick Done when a line is settled in full; untick to reopen a line you ticked. Prototype: records are kept in this browser only and reset when the page reloads.</p>
     </div>
   );
 }
@@ -397,76 +399,39 @@ const statusOfRow = (row: SRow, r: Row): { label: string; tone: Tone } => {
   return i.paid ? { label: 'Paid', tone: 'good' } : i.overdueDays ? { label: `Overdue ${i.overdueDays}d`, tone: 'crit' } : { label: 'Invoiced', tone: 'warn' };
 };
 
-function ScheduleCells({ row, n, r, change, onEdit }: { row: SRow; n: number; r: Row; change?: Change; onEdit: () => void }) {
+function ScheduleCells({ row, n, r, change, onToggle }: { row: SRow; n: number; r: Row; change?: Change; onToggle: (op: Op) => void }) {
   const st = statusOfRow(row, r);
   const amountDue = row.kind === 'step' ? row.x.step.amount ?? 0 : row.i.inv.amount;
   let got: ReactNode = <span className="text-ink-3">—</span>;
-  let date: string | undefined; let ref: string | undefined;
+  let mine = false;
   if (row.kind === 'step') {
-    const x = row.x; const e = x.entries.at(-1);
+    const x = row.x;
     const amt = x.step.kind === 'issuer' ? x.received : x.step.kind === 'investors' ? Math.round(((x.step.amount ?? 0) * x.paid) / (x.step.total || 1)) : x.done ? x.step.amount ?? 0 : 0;
     if (amt) got = <>{rm(amt)}{x.step.kind === 'issuer' && !x.done && <span className="block text-[11px] font-semibold text-crit">short {rm(amountDue - amt)}</span>}</>;
-    date = e?.date; ref = e?.ref;
-  } else if (row.i.paid) { got = rm(row.i.inv.amount); date = row.i.paid.date; ref = row.i.paid.ref; }
+    mine = x.entries.some((e) => e.by === ME);
+  } else if (row.i.paid) { got = rm(row.i.inv.amount); mine = row.i.paid.by === ME; }
   const d = dueIn(row.due);
   const done = st.tone === 'good';
+  const label = `line ${n}`;
+  // A line settled before today (synthetic history) stays ticked; one ticked in this browser can be unticked.
+  const locked = done && !mine;
+  const toggle = () => {
+    if (locked) return;
+    if (done) onToggle(undoneOp(row.key, row.kind === 'fee', label, r.s.tranche.name));
+    else onToggle(doneOp(row.kind === 'step' ? row.x : null, row.kind === 'fee' ? row.i : null, label, r.s.tranche.name));
+  };
   return (
     <>
       <td className={`${STD} num w-10 text-ink-3`}>{n}</td>
       <td className={`${STD} num whitespace-nowrap`}><span className={!done && d < 0 ? 'font-semibold text-crit' : !done && d <= 10 ? 'font-semibold text-warn' : ''}>{fmtD(row.due)}</span></td>
-      <td className={`${STD} whitespace-nowrap`}>{row.item}{change && <span className="block text-[11px] text-ink-3">Updated {change.at.replace(/ \d{4}, /, ', ')} by {change.by.replace(' (you)', '')}</span>}</td>
+      <td className={`${STD} whitespace-nowrap`}>{row.item}{change && <span className="block text-[11px] text-ink-3">{change.now === 'Done' ? 'Ticked' : 'Unticked'} {change.at.replace(/ \d{4}, /, ', ')} by {change.by.replace(' (you)', '')}</span>}</td>
       <td className={`${STD} num whitespace-nowrap text-right`}>{rm(amountDue)}</td>
       <td className={`${STD} num whitespace-nowrap text-right`}>{got}</td>
-      <td className={`${STD} num whitespace-nowrap`}>{date ? fmtD(date) : <span className="text-ink-3">—</span>}</td>
-      <td className={`${STD} num whitespace-nowrap text-[12px]`}>{ref ?? <span className="text-ink-3">—</span>}</td>
       <td className={STD}><StatusBadge status={st.label} tone={toBadge(st.tone)} /></td>
-      <td className={`${STD} w-10`}>{!(row.kind === 'step' && row.x.done && row.x.step.kind !== 'issuer') && <button onClick={onEdit} aria-label={`Record or edit line ${n}`} className="grid h-7 w-7 place-items-center rounded-lg text-accent-ink hover:bg-accent-soft"><Pencil size={14} /></button>}</td>
-    </>
-  );
-}
-
-function RowEditor({ row, n, r, onSave, onCancel }: { row: SRow; n: number; r: Row; onSave: (op: Op) => void; onCancel: () => void }) {
-  const isStep = row.kind === 'step';
-  const x = isStep ? row.x : null;
-  const kind = x?.step.kind;
-  const last = x?.entries.at(-1);
-  const amountDue = isStep ? x!.step.amount ?? 0 : row.i.inv.amount;
-  const [amount, setAmount] = useState(String(kind === 'issuer' ? amountDue : amountDue));
-  const [count, setCount] = useState(String(x?.step.total ?? 0));
-  const [date, setDate] = useState(AS_OF);
-  const [ref, setRef] = useState(isStep ? last?.ref ?? '' : row.i.paid?.ref ?? '');
-  const [err, setErr] = useState('');
-  const box = 'num h-7 w-full rounded-md border border-accent bg-surface px-1.5 text-[12.5px] outline-none ring-2 ring-accent/20';
-  const save = () => {
-    if (ref.trim().length < 4) return setErr('Add the bank / payment ref');
-    if (!isStep) { const op = invoiceOp(row.i, 'ref', ref, undefined, r.s.tranche.name); if (typeof op === 'string') return setErr(op); if (op.type === 'inv') op.rec.date = date; return onSave(op); }
-    const field = kind === 'issuer' ? 'amount' : kind === 'investors' ? 'count' : 'ref';
-    const op = stepOp(x!, field, field === 'amount' ? amount : field === 'count' ? count : ref, ref, `line ${n}`, r.s.tranche.name);
-    if (typeof op === 'string') return setErr(op);
-    if (op.type === 'entry') op.entry.date = date;
-    onSave(op);
-  };
-  const keys = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { e.preventDefault(); onCancel(); } };
-  return (
-    <>
-      <td className={`${STD} num w-10 text-ink-3`}>{n}</td>
-      <td className={`${STD} num whitespace-nowrap`}>{fmtD(row.due)}</td>
-      <td className={`${STD} whitespace-nowrap`}>{row.item}{err && <span role="alert" className="block text-[11px] font-semibold text-crit">{err}</span>}</td>
-      <td className={`${STD} num whitespace-nowrap text-right`}>{rm(amountDue)}</td>
-      <td className={`${STD} text-right`}>
-        {kind === 'investors'
-          ? <label className="flex items-center justify-end gap-1 text-[11.5px] text-ink-3"><input aria-label="Investors paid" autoFocus value={count} onChange={(e) => { setCount(e.target.value); setErr(''); }} onKeyDown={keys} className={`${box} w-14 text-right`} />of {x!.step.total} paid</label>
-          : kind === 'issuer'
-            ? <input aria-label="Total received" autoFocus inputMode="numeric" value={amount} onChange={(e) => { setAmount(e.target.value); setErr(''); }} onKeyDown={keys} className={`${box} w-32 text-right`} />
-            : <span className="num text-ink-2">{rm(amountDue)}</span>}
-      </td>
-      <td className={STD}><DateField id="pay-date" label="Date" size="sm" value={date} onChange={setDate} /></td>
-      <td className={STD}><input aria-label="Bank ref" autoFocus={kind !== 'issuer' && kind !== 'investors'} placeholder="e.g. MBB-261023-4821" value={ref} onChange={(e) => { setRef(e.target.value); setErr(''); }} onKeyDown={keys} className={`${box} w-40`} /></td>
-      <td className={STD} colSpan={2}>
-        <span className="flex gap-1">
-          <button onClick={save} aria-label="Save line" className="grid h-7 w-7 place-items-center rounded-md bg-accent text-white hover:opacity-90"><Check size={14} strokeWidth={3} /></button>
-          <button onClick={onCancel} aria-label="Cancel" className="grid h-7 w-7 place-items-center rounded-md border border-line bg-surface text-ink-2 hover:bg-sunken"><X size={14} /></button>
-        </span>
+      <td className={`${STD} w-14 text-center`}>
+        <input type="checkbox" checked={done} disabled={locked} onChange={toggle} aria-label={`Done: line ${n}`}
+          title={locked ? 'Settled before today' : done ? 'Untick to reopen this line' : 'Tick when settled in full'}
+          className="h-4 w-4 cursor-pointer accent-[rgb(var(--accent))] disabled:cursor-default disabled:opacity-60" />
       </td>
     </>
   );

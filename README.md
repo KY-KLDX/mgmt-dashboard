@@ -20,7 +20,7 @@ Other scripts:
 | `npm run build` | Production build to `dist/` |
 | `npm run build:single` | Single self-contained HTML file in `dist-single/` (for sharing) |
 | `npm run verify:data` | 130 reconciliation checks on the synthetic dataset |
-| `npm run smoke` | 86 browser checks (including phone-width checks): header search, download menu (CSV / Excel / PDF), list pages, risk popover, Subscription progress groups / sort / product filter, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
+| `npm run smoke` | 89 browser checks (including phone-width checks): header search, download menu (CSV / Excel / PDF), list pages, risk popover, Subscription progress groups / sort / product filter, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
 
 No backend, database, login, API key or external service is required. Fonts load from Google Fonts. If they are unavailable, the app falls back to system fonts.
 
@@ -38,7 +38,7 @@ Each page shows at most four KPI cards. Supporting detail sits behind the (i) ic
    - **Tranche pipeline** as chevrons with tranche names; hover a name for its details, click a stage to filter the table.
    - **Revenue by fee type**: monthly bars (amount or share %) and a 2026 total per fee type, with a product filter (All, Investment notes, Bond / sukuk, Equity, Funds) and a dashed monthly revenue target (the P&L budget). The target shows for All products only, because the budget is company-wide.
    - **Tranche position**: one row per tranche with Funding (in plain words: not open yet / subscribed so far / raised), **KLDX fees** (our revenue: earned, and anything still owed with its due date), **Issuer payment due** (profit or principal the issuer owes investors, which KLDX passes through), **Due to pay out** (release to the issuer or investor payouts) and a plain **Next action**. Colours: red overdue, amber due within 10 days, grey later, green settled.
-   - Expanding a tranche shows its **payment schedule**, sorted by due date, with direction labels (Issuer → KLDX, KLDX → investors, KLDX → issuer, Fee). Click ✎ or double-click a line to record the amount, date and bank ref; a bank ref is required. **Prototype: records are kept in the browser only and reset on reload.**
+   - Expanding a tranche shows its **payment schedule**, sorted by due date, with direction labels (Issuer → KLDX, KLDX → investors, KLDX → issuer, Fee). Tick Done when a line is settled in full (no bank ref or date); untick to reopen a line you ticked. **Prototype: records are kept in the browser only and reset on reload.**
    - **Company P&L**: upload box (not connected), month detail with reported revenue against the all-fee calculation, and a 12-month trend.
 3. **Investor Operations**:
    - Headline cards: Total subscriptions and **Fully verified investors** (KYC and AML done, account approved), as on the Overview; Onboarding incomplete; Failed deposits.

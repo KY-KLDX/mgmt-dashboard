@@ -78,7 +78,7 @@ export function FinancePage() {
           info="Successful ÷ gross subscription value, including rejected and cancelled requests." />
         <HeroKpi compact icon={CalendarClock} tone={short.length ? 'red' : 'amber'} label="Due to investors · 30d" value={rmShort(dueAmt)} delta={dueDelta}
           onClick={() => document.getElementById('payments')?.scrollIntoView({ behavior: 'smooth' })}
-          info="Profit and principal due to investors within 30 days, and how much the issuers have paid in so far." />
+          info="Profit and principal that issuers must pay to investors in the next 30 days. Issuers pay KLDX, and KLDX passes it on, so it is not KLDX revenue. The line below says how much the issuers have already paid in, or the shortfall still missing. Click to see the payments." />
       </div>
 
       <Pipeline stats={stats} stage={stage} setStage={setStage} />
@@ -202,9 +202,13 @@ function TopRevenue({ stats }: { stats: TrancheStats[] }) {
 
 // ---------- Pipeline ------------------------------------------------------------------------
 
-const STAGE_TINT = [
-  'bg-violet-soft text-violet', 'bg-info-soft text-info', 'bg-good-soft text-good', 'bg-warn-soft text-warn', 'bg-accent-soft text-accent-ink', 'bg-crit-soft text-crit',
-];
+/**
+ * Stages run in time order, so they get one blue ramp, light to deep (decided 29 Dec), instead of status colours.
+ * Deep steps flip the text to the surface colour so it stays readable in light and dark.
+ */
+const STAGE_MIX = [14, 26, 40, 56, 72, 88];
+const stageStyle = (k: number) => ({ background: `color-mix(in srgb, rgb(var(--info)) ${STAGE_MIX[k]}%, rgb(var(--surface)))` });
+const STAGE_TEXT = (k: number) => (k >= 3 ? '[&_*]:!text-[rgb(var(--surface))] text-[rgb(var(--surface))]' : 'text-ink');
 const CHEVRON_FIRST = 'polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%)';
 const CHEVRON = 'polygon(0 0, calc(100% - 16px) 0, 100% 50%, calc(100% - 16px) 100%, 0 100%, 16px 50%)';
 
@@ -243,8 +247,8 @@ function Pipeline({ stats, stage, setStage }: { stats: TrancheStats[]; stage: st
           return (
             <li key={st} className="min-w-0 min-[1400px]:-ml-2 min-[1400px]:first:ml-0">
               <button onClick={() => { setStage(active ? '' : st); document.getElementById('payments')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} aria-pressed={active}
-                style={{ clipPath: k === 0 ? CHEVRON_FIRST : CHEVRON }}
-                className={`flex h-[74px] w-full items-center justify-between gap-2 rounded-l-xl py-2 text-left transition-[filter] hover:brightness-95 max-[1399px]:![clip-path:none] max-[1399px]:rounded-xl ${k === 0 ? 'pl-4' : 'pl-6 min-[1400px]:pl-8'} pr-7 ${STAGE_TINT[k]} ${active ? 'brightness-90 saturate-150' : stage ? 'opacity-60' : ''}`}>
+                style={{ clipPath: k === 0 ? CHEVRON_FIRST : CHEVRON, ...stageStyle(k) }}
+                className={`flex h-[74px] w-full items-center justify-between gap-2 rounded-l-xl py-2 text-left transition-[filter] hover:brightness-95 max-[1399px]:![clip-path:none] max-[1399px]:rounded-xl ${k === 0 ? 'pl-4' : 'pl-6 min-[1400px]:pl-8'} pr-7 ${STAGE_TEXT(k)} ${active ? 'brightness-90 saturate-150' : stage ? 'opacity-60' : ''}`}>
                 <span>
                   <span className="block text-[13.5px] font-semibold text-ink">{STAGE_LABEL[st] === 'Matured / redeemed' ? 'Redemption' : STAGE_LABEL[st] ?? st}</span>
                   <span className="block text-[12px] text-ink-2">{inStage.length} tranche{inStage.length === 1 ? '' : 's'}</span>

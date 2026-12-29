@@ -42,8 +42,10 @@ export function HeroKpi({ icon: Icon, tone, label, value, delta, spark, bars, on
   const dcls = delta?.good === true ? 'text-good' : delta?.good === false ? 'text-crit' : 'text-ink-3';
   const Tag = onClick ? 'button' : 'div';
   return (
-    <Tag onClick={onClick} title={info} aria-label={`${label}: ${value}. ${info}`}
-      className={`card flex min-w-0 items-center gap-4 px-5 py-5 text-left transition-shadow ${onClick ? 'hover:shadow-lift' : ''}`}>
+    <Tag onClick={onClick} aria-label={`${label}: ${value}. ${info}`}
+      className={`card group relative flex min-w-0 items-center gap-4 px-5 py-5 text-left transition-shadow ${onClick ? 'hover:shadow-lift' : ''}`}>
+      {/* What the card means, on hover or keyboard focus (the native title tooltip was too slow to notice). */}
+      <span role="tooltip" data-testid="kpi-tip" className="pointer-events-none absolute left-3 right-3 top-full z-30 mt-2 hidden rounded-lg border border-line bg-surface p-3 text-[12.5px] font-normal leading-snug text-ink-2 shadow-lift group-hover:block group-focus-visible:block">{info}</span>
       <span className={`grid shrink-0 place-items-center self-start rounded-2xl ${compact ? 'h-12 w-12' : 'h-14 w-14'} ${TILE[tone].tile}`}><Icon size={compact ? 23 : 26} aria-hidden /></span>
       <span className="min-w-0 flex-1">
         <span className="block whitespace-nowrap text-[15px] font-semibold text-ink">{label}</span>

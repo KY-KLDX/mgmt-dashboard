@@ -103,7 +103,8 @@ await p.getByTestId('groups-button').click();
 for (const g of [/^Current/, /^Active/]) await p.getByRole('menuitemcheckbox', { name: g }).click();
 await p.keyboard.press('Escape'); await p.waitForTimeout(150);
 check('Subscription progress: hiding Current and Active leaves only upcoming tranches', (await p.locator('#subscription-progress tbody tr[id^=sp-]').count()) === 1 && /in \d+ (days|weeks)/.test(await p.locator('#subscription-progress').innerText()));
-const invHead = await p.locator('#investor-table thead').innerText();
+const invHead = (await p.locator('#investor-table thead th').evaluateAll((ts) => ts.map((t) => (t.querySelector('button > span') ?? t).textContent))).join(' | ');
+const invTips = await p.locator('#investor-table thead th').evaluateAll((ts) => ts.map((t) => t.getAttribute('title') ?? ''));
 check('Subscription progress: hidden groups listed with Show', /Current · \d+ Show/.test(await p.getByTestId('hidden-groups').innerText()));
 for (const g of ['Current', 'Active']) await p.getByTestId('hidden-groups').getByRole('button', { name: new RegExp(`^${g}`) }).click();
 await p.locator('#subscription-progress thead').getByRole('button', { name: 'Target' }).click(); await p.waitForTimeout(150);
@@ -115,9 +116,10 @@ await p.locator('#subscription-progress thead').getByRole('button', { name: 'Tar
 await p.locator('#sp-product').selectOption('Fund'); await p.waitForTimeout(100);
 check('Subscription progress: product filter', (await p.locator('#subscription-progress [data-testid=product-tag]').allInnerTexts()).every((t) => t === 'Fund'));
 await p.getByRole('button', { name: 'Reset', exact: true }).click();
-check('Investor table: no Account, Review or CTOS; has KYC → AML, Risk rating and Notes', !/Account|Review|CTOS/.test(invHead) && /KYC → AML/.test(invHead) && /Risk rating/.test(invHead) && /Notes/.test(invHead));
+check('Investor table: separate KYC and AML columns, Risk rating, Waiting; no Account, Review or CTOS', !/Account|Review|CTOS|KYC → AML/.test(invHead) && /\bKYC \| AML\b/.test(invHead) && /Risk rating/.test(invHead) && /Waiting/.test(invHead), invHead);
+check('Investor table: every column header explains itself on hover; Risk rating says it is not the risk profile', invTips.every((t) => t.length > 10) && /not the investor’s risk profile/.test(invTips[invHead.split(' | ').indexOf('Risk rating')]));
 check('Investor table: icon download (no CSV text) and tranche filter present', await p.locator('#investor-table').getByRole('button', { name: 'Download investors' }).isVisible() && !(await p.locator('#investor-table').innerText()).includes('Download CSV') && await p.locator('#inv-tr').isVisible());
-check('Investor table: first row needs an AML check (urgency sort)', /AML screening pending/.test(await p.locator('#investor-table tbody tr').first().innerText()));
+check('Investor table: first row is waiting on AML (urgency sort)', /AML · [\d,]+ days/.test(await p.locator('#investor-table tbody tr').first().innerText()));
 check('Panels say whether the period changes them', (await p.locator('[data-scope=period]').count()) >= 1 && (await p.locator('[data-scope=snapshot]').count()) >= 3);
 
 // Phone: Overview progress fits without sideways scrolling
@@ -147,6 +149,7 @@ check('Pipeline: hovering a tranche name shows its card (no drawer)', (await p.g
 await pipe.getByRole('button', { name: /Closed/ }).click(); await p.waitForTimeout(300);
 const pos = p.locator('#payments');
 check('Pipeline: clicking a stage filters the table', (await pos.locator('tbody > tr.cursor-pointer').count()) === 2);
+check('Tranche position: separate Issuer column', /\bIssuer\b/.test(await pos.locator('thead').first().innerText()));
 await pos.getByRole('button', { name: 'Clear stage filter' }).click(); await p.waitForTimeout(200);
 const mer = pos.locator('tbody > tr', { hasText: 'TR-2601' }).first();
 check('Tranche position: Cendana Note 1 shows the issuer shortfall on the maturity payment', /RM 587,538 · P2 short/.test(await mer.innerText()) && /Await issuer P2/.test(await mer.innerText()));
@@ -154,13 +157,11 @@ const perm = pos.locator('tbody > tr', { hasText: 'TR-2621' }).first();
 check('Tranche position: Permata is not open yet and owes KLDX fees', /Not open yet/.test(await perm.innerText()) && /Owed RM 80,000/.test(await perm.innerText()));
 const sched = pos.locator('table').nth(1);
 const issuerP2 = sched.locator('tbody tr', { hasText: 'Issuer' }).filter({ hasText: 'P2' }).first();
-await issuerP2.getByRole('button', { name: /Record or edit/ }).click(); await p.waitForTimeout(100);
-await sched.getByLabel('Bank ref').fill(''); await sched.getByRole('button', { name: 'Save line' }).click(); await p.waitForTimeout(100);
-check('Schedule: saving without a bank ref is blocked', /bank \/ payment ref/i.test(await sched.getByRole('alert').innerText()));
-await sched.getByLabel('Total received').fill('3916917.35'); await sched.getByLabel('Bank ref').fill('MBB-261231-1111'); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
-check('Schedule: recording the receipt moves the next action to paying investors', /Pay investors P2/.test(await mer.innerText()));
-await pos.getByRole('button', { name: 'Undo last change' }).click(); await p.waitForTimeout(250);
-check('Schedule: Undo restores the shortfall', /RM 587,538 · P2 short/.test(await mer.innerText()));
+check('Schedule: no bank ref or date columns; a Done checkbox per line', !/Bank ref|\bDate\b/.test(await sched.locator('thead').innerText()) && (await sched.getByRole('checkbox').count()) >= 2);
+await issuerP2.getByRole('checkbox').check(); await p.waitForTimeout(250);
+check('Schedule: ticking the issuer payment done moves the next action to paying investors', /Pay investors P2/.test(await mer.innerText()));
+await issuerP2.getByRole('checkbox').uncheck(); await p.waitForTimeout(250);
+check('Schedule: unticking restores the shortfall', /RM 587,538 · P2 short/.test(await mer.innerText()));
 
 // Phase 2: waterfall funnel, trading activity, alert tabs, upcoming payments, Issuers investors, Overview revenue
 await nav(/Investor Operations/); await p.waitForTimeout(400);
@@ -213,6 +214,7 @@ await prod.getByRole('tab', { name: 'Revenue' }).click(); await p.waitForTimeout
   check('Overview: Revenue vs target totals the selected month', /November 2026: RM [\d,]+ of RM [\d,]+ budget/.test(await p.getByTestId('period-revenue').innerText()));
   await p.locator('#period').selectOption(before); await p.waitForTimeout(300);
 }
+check('KPI cards explain themselves on hover', await (async () => { await p.locator('[data-testid=kpi-tip]').first().locator('..').hover(); await p.waitForTimeout(100); return p.locator('[data-testid=kpi-tip]').first().isVisible(); })());
 check('Period picker explains which panels it changes; no pill tags', /follow this/.test(await p.getByTestId('scope-note').innerText()) && (await p.locator('[data-scope=period]').first().innerText()).length > 0);
 check('Overview: a filled tranche says "target reached", not a second %', !/\d+% of target/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Subscription progress' }) }).innerText()));
 await nav(/Finance/); await p.waitForTimeout(400);

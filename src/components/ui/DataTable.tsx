@@ -11,6 +11,8 @@ export interface Column<T> {
   className?: string;
   /** Hidden below the lg breakpoint to keep tables readable on small screens. */
   secondary?: boolean;
+  /** What the column means, shown when hovering the header. */
+  tip?: string;
 }
 
 export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, empty, maxHeight, caption, selectedKey, dense = false, pageSize }: {
@@ -57,14 +59,14 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, e
               const active = sort?.key === c.key;
               const align = c.align === 'right' ? 'text-right' : c.align === 'center' ? 'text-center' : 'text-left';
               return (
-                <th key={c.key} scope="col" aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                <th key={c.key} scope="col" title={c.tip} aria-sort={active ? (sort!.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                   className={`sticky top-0 z-10 whitespace-nowrap border-b border-line bg-sunken/95 px-3 py-2 text-[11.5px] font-semibold text-ink-2 backdrop-blur ${align} ${c.secondary ? 'hidden min-[1700px]:table-cell' : ''}`}>
                   {c.sort ? (
                     <button onClick={() => toggle(c.key)} className={`inline-flex items-center gap-1 hover:text-ink ${c.align === 'right' ? 'flex-row-reverse' : ''}`}>
-                      {c.header}
+                      <span className={c.tip ? 'cursor-help underline decoration-dotted decoration-ink-3 underline-offset-[3px]' : ''}>{c.header}</span>{c.tip && <span className="sr-only">. {c.tip}</span>}
                       {active ? (sort!.dir === 'asc' ? <ArrowUp size={12} aria-hidden /> : <ArrowDown size={12} aria-hidden />) : <ArrowUpDown size={12} className="opacity-40" aria-hidden />}
                     </button>
-                  ) : c.header}
+                  ) : <span className={c.tip ? 'cursor-help underline decoration-dotted decoration-ink-3 underline-offset-[3px]' : ''}>{c.header}</span>}
                 </th>
               );
             })}

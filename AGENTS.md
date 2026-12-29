@@ -16,7 +16,7 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
 | `npm run verify:data` | 130 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 86 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run smoke` | 89 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
@@ -35,19 +35,21 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 6. **Executive Overview is a summary.** Its subscription progress doesn't open drawers: hovering shows detail, and clicking goes to Investor Operations. No operational tables belong on it.
 7. **Investor Operations** holds the operational detail: one subscription progress table that also tracks the steps after close (cap allocation → mint → allocate → notify → profit payments → redeemed). **Finance** is the money view.
 8. **Period selector vs snapshot.** Investor information (table, funnel, verification, risk) is always the latest snapshot. Give every `Panel` a `scope`: `"period"` if the selector changes it, `"snapshot"` if not. **No pill tags** (decided 29 Dec): a period panel shows the selected period in quiet grey text after its title ("December 2026"); a snapshot panel shows nothing there. One line beside the period picker says the rest show the position on 31 Dec, and each panel's (i) says which it is. **Executive Overview follows the month where it makes sense:** By product → Revenue and the Revenue vs target month line follow it (the year chart stays, with the selected months highlighted); By product → "In circulation now", Subscription progress, Investor snapshot, milestones and decisions stay live. A filled tranche row says "target reached", not a second percentage.
-9. **Verification is KYC then AML** (no CTOS). The headline card is **"Fully verified investors"** (KYC and AML done, account approved). Investors who have not finished KYC are **"Not screened"** and are left out of the Risk rating card. Risk *rating* is watchlist-based; its Pending state is labelled **"Pending review"** (compliance has not yet set the rating).
+9. **Verification is KYC then AML** (no CTOS). The investor table has **separate KYC and AML columns**, a **Waiting** column (the step an investor is stuck at and days since it started: KYC since KYC started, AML since KYC approved; there is no KYC expiry) and **Other checks**. Every column header explains itself on hover; Risk rating says it is the compliance (AML/watchlist) rating, not the investor's risk profile. The headline card is **"Fully verified investors"** (KYC and AML done, account approved). Investors who have not finished KYC are **"Not screened"** and are left out of the Risk rating card. Risk *rating* is watchlist-based; its Pending state is labelled **"Pending review"** (compliance has not yet set the rating).
 10. **Profile changes** record the field that changed, never the old or new value.
 
 ## Finance page: agreed model and wording
-- **Tranche position** has one row per tranche, with these columns:
+- **Tranche position** has one row per tranche, with these columns (plus **Issuer**, its own column; clicking it filters to that issuer):
   - **Funding:** in plain words. "Not open yet · opens 3 Nov", "RM 1.84m subscribed of RM 4.0m (46%)" or "RM 3.80m raised of RM 4.0m (95%)". Never "requested".
   - **KLDX fees:** our revenue. Fees earned, plus anything an issuer still owes KLDX ("Owed RM 80,000 · application + DD · 20 days overdue").
   - **Issuer payment due:** profit or principal the issuer owes **investors**. KLDX receives it and passes it on, so it isn't our revenue.
   - **Due to pay out:** release of funds to the issuer, or investor payouts.
   - **Next action:** one plain sentence. Priority is overdue first, then shortfall, then due within 10 days. Within the same urgency, the larger amount comes first.
+- **Tranche pipeline** stages use one blue ramp, light to deep, because the stages run in time order (status colours are not used there).
+- **KPI cards** show their explanation in a hover/focus popover.
 - **Colours:** red = overdue · amber = due within 10 days · grey = later · green = settled only (green never means "not urgent").
 - **Expanded row:** shows the **payment schedule** only, sorted by due date. Items carry direction labels: `Issuer → KLDX`, `KLDX → investors`, `KLDX → issuer`, `Fee · …`.
-- **Recording a payment:** **one whole line at a time** (✎ or double-click, then ✓). A **bank / payment ref is required**. A line shows "Updated … by …", and Undo is available.
+- **Recording a payment (changed 29 Dec):** a **Done checkbox per line**. No bank ref or date is entered. Ticking settles the whole line (the rest of the issuer payment, every investor paid, the release or the invoice). Lines ticked in this browser can be unticked; lines settled in the synthetic history stay ticked. A line shows "Ticked … by …", and Undo is available. Risk: with no bank ref there is no reconciliation trail; revisit before real data.
 - **Recorded payments are kept in the browser only for now,** and reset on reload. This must stay clearly labelled until real persistence exists.
 - **Code locations:**
   - `src/pages/Finance.tsx`: the page;
