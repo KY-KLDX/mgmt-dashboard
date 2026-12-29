@@ -6,6 +6,7 @@ import { HeaderSearch } from './HeaderSearch';
 import { useApp } from '../../state/AppState';
 import { Button } from '../ui/Primitives';
 import { DateField } from '../ui/DateField';
+import { ScopeNote } from '../ui/Showcase';
 
 /**
  * Fine flowing lines that fade in from the right, after the KLDX website's line art.
@@ -76,6 +77,7 @@ export function TopBar() {
             <span aria-hidden>–</span>
             <DateField id="to" label="End date" min={period.start} max={AS_OF} value={period.end} onChange={(v) => setRange({ start: period.start, end: v })} />
           </span>
+          <ScopeNote />
         </div>
         <span className="flex items-center gap-1.5 text-[13.5px] text-ink-3">
           <RefreshCw size={14} aria-hidden /> <span className="sr-only">Last refreshed</span><span className="num" title="Last refreshed (synthetic reporting date)">{AS_OF_LABEL}</span>

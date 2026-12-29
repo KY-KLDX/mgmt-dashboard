@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, Clock, type LucideIcon } from 'lucide-react';
+import { ArrowDownRight, ArrowRight, ArrowUpRight, type LucideIcon } from 'lucide-react';
 import { AS_OF } from '../../data/asOf';
 import { dateShort } from '../../lib/format';
 import { useApp } from '../../state/AppState';
@@ -68,8 +68,9 @@ export function Panel({ icon: Icon, title, children, iconTile, info, actions, sc
         {/* One panel-title style everywhere; tinted tiles are reserved for the KPI cards. */}
         <Icon size={24} className={iconTile === 'red' ? 'text-crit' : 'text-ink'} aria-hidden />
         <h2 className="font-display text-[21px] font-semibold tracking-tight">{title}</h2>
-        {info && <InfoTip text={info} label={`About ${title}`} wide />}
-        {scope && <ScopeTag scope={scope} />}
+        {scope === 'period' && <PeriodLabel />}
+        {(info || scope) && <InfoTip text={[info, scope ? scopeSentence(scope) : ''].filter(Boolean).join(' ')} label={`About ${title}`} wide />}
+        {scope === 'snapshot' && <span data-scope="snapshot" className="sr-only">Latest position, as at {dateShort(AS_OF)}.</span>}
         {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
@@ -77,21 +78,27 @@ export function Panel({ icon: Icon, title, children, iconTile, info, actions, sc
   );
 }
 
+/** Sentence for a panel's (i): does the period picker change this panel? */
+export const scopeSentence = (scope: 'period' | 'snapshot') =>
+  scope === 'period' ? 'Follows the period picker at the top.' : `Latest position (${dateShort(AS_OF)}): the period picker does not change this.`;
+
 /**
- * Small grey tag next to a panel title saying whether the period selector changes it.
- * Same calendar icon as the selector; a clock for snapshots.
+ * The selected period, in quiet text after a panel title ("December 2026", or "1–15 Dec" for a custom range).
+ * Replaces the old pill tags: a date reads as content, and panels without one show the latest position.
  */
-export function ScopeTag({ scope }: { scope: 'period' | 'snapshot' }) {
+export function PeriodLabel() {
   const { period } = useApp();
-  const Icon = scope === 'period' ? CalendarDays : Clock;
+  const fullMonth = period.start.slice(8) === '01' && period.end.slice(0, 7) === period.start.slice(0, 7) && /^[A-Z][a-z]+ \d{4}$/.test(period.label);
   const same = period.start.slice(0, 7) === period.end.slice(0, 7);
-  const text = scope === 'period'
-    ? `${same ? Number(period.start.slice(8, 10)) : dateShort(period.start)}–${dateShort(period.end)}`
-    : `as at ${dateShort(AS_OF)}`;
-  const tip = scope === 'period' ? `Follows the period selector (${period.label}).` : 'Latest position. The period selector does not change this.';
+  const text = fullMonth || /^Year to date/.test(period.label) ? period.label : `${same ? Number(period.start.slice(8, 10)) : dateShort(period.start)}–${dateShort(period.end)}`;
+  return <span data-scope="period" className="num whitespace-nowrap text-[13px] font-medium text-ink-3">{text}</span>;
+}
+
+/** One line under the period picker explaining which panels it changes. */
+export function ScopeNote() {
   return (
-    <span title={tip} data-scope={scope} className="num inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-line px-2 py-0.5 text-[11.5px] font-medium text-ink-3">
-      <Icon size={12} aria-hidden />{text}<span className="sr-only">. {tip}</span>
+    <span data-testid="scope-note" className="text-[12.5px] text-ink-3">
+      Panels with a date beside the title follow this. The rest show the position on {dateShort(AS_OF)}.
     </span>
   );
 }

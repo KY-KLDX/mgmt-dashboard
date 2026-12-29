@@ -203,7 +203,18 @@ check('Overview: revenue vs target with year-to-date progress', /of RM [\d.]+m t
 const prod = p.locator('section', { has: p.locator('h2', { hasText: 'By product' }) });
 const pr1 = await prod.innerText();
 await prod.getByRole('tab', { name: 'In circulation' }).click(); await p.waitForTimeout(150);
-check('Overview: By product toggles revenue / in circulation', /Investment note/.test(pr1) && /in circulation/.test(await prod.innerText()) && (await prod.innerText()) !== pr1);
+check('Overview: By product toggles revenue / in circulation now', /Investment note/.test(pr1) && /in circulation now/.test(await prod.innerText()) && (await prod.innerText()) !== pr1);
+await prod.getByRole('tab', { name: 'Revenue' }).click(); await p.waitForTimeout(150);
+{
+  const dec = await prod.innerText(); const before = await p.locator('#period').inputValue();
+  await p.locator('#period').selectOption('M:2026-11'); await p.waitForTimeout(300);
+  const nov = await prod.innerText();
+  check('Overview: By product revenue follows the period picker', /November 2026/.test(nov) && /\brevenue\b/.test(nov) && dec !== nov);
+  check('Overview: Revenue vs target totals the selected month', /November 2026: RM [\d,]+ of RM [\d,]+ budget/.test(await p.getByTestId('period-revenue').innerText()));
+  await p.locator('#period').selectOption(before); await p.waitForTimeout(300);
+}
+check('Period picker explains which panels it changes; no pill tags', /follow this/.test(await p.getByTestId('scope-note').innerText()) && (await p.locator('[data-scope=period]').first().innerText()).length > 0);
+check('Overview: a filled tranche says "target reached", not a second %', !/\d+% of target/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Subscription progress' }) }).innerText()));
 await nav(/Finance/); await p.waitForTimeout(400);
 {
   const fee = p.locator('section', { has: p.locator('h2', { hasText: 'Revenue by fee type' }) });

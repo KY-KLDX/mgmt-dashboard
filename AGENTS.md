@@ -15,8 +15,8 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm ci` | Install |
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
-| `npm run verify:data` | 128 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 82 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run verify:data` | 130 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 86 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
@@ -34,7 +34,7 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
    - Comparison labels read "vs Nov 2026" (the month before the reporting month).
 6. **Executive Overview is a summary.** Its subscription progress doesn't open drawers: hovering shows detail, and clicking goes to Investor Operations. No operational tables belong on it.
 7. **Investor Operations** holds the operational detail: one subscription progress table that also tracks the steps after close (cap allocation → mint → allocate → notify → profit payments → redeemed). **Finance** is the money view.
-8. **Period selector vs snapshot.** Investor information (table, funnel, verification, risk) is always the latest snapshot. Give every `Panel` a `scope`: `"period"` if the selector changes it, `"snapshot"` if not.
+8. **Period selector vs snapshot.** Investor information (table, funnel, verification, risk) is always the latest snapshot. Give every `Panel` a `scope`: `"period"` if the selector changes it, `"snapshot"` if not. **No pill tags** (decided 29 Dec): a period panel shows the selected period in quiet grey text after its title ("December 2026"); a snapshot panel shows nothing there. One line beside the period picker says the rest show the position on 31 Dec, and each panel's (i) says which it is. **Executive Overview follows the month where it makes sense:** By product → Revenue and the Revenue vs target month line follow it (the year chart stays, with the selected months highlighted); By product → "In circulation now", Subscription progress, Investor snapshot, milestones and decisions stay live. A filled tranche row says "target reached", not a second percentage.
 9. **Verification is KYC then AML** (no CTOS). The headline card is **"Fully verified investors"** (KYC and AML done, account approved). Investors who have not finished KYC are **"Not screened"** and are left out of the Risk rating card. Risk *rating* is watchlist-based; its Pending state is labelled **"Pending review"** (compliance has not yet set the rating).
 10. **Profile changes** record the field that changed, never the old or new value.
 

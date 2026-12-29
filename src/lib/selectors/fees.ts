@@ -1,5 +1,6 @@
 // Synthetic fee model from the KLDX Fees & Charges schedule (30.03.2026), standard fees.
-import { AS_OF, addDays, daysFromAsOf, monthKey } from '../../data/asOf';
+import { AS_OF, addDays, daysFromAsOf, monthEnd, monthKey, shiftMonthKey } from '../../data/asOf';
+import { revenueBudget } from '../../data/pnl';
 import type { Thresholds } from '../../data/thresholds';
 import { allTrancheStats, isAllocatedStage, trancheById, type TrancheStats } from './finance';
 import { PRODUCTS, type Product } from '../../data/types';
@@ -231,4 +232,15 @@ export function revenueByProduct(th: Thresholds, start: string, end: string): { 
 export function circulationByProduct(th: Thresholds): { product: Product; amount: number }[] {
   const cur = allTrancheStats(th).filter((s) => s.tranche.closeDate <= AS_OF && s.tranche.maturityDate > AS_OF && isAllocatedStage(s.tranche.stage));
   return PRODUCTS.map((product) => ({ product, amount: cur.filter((s) => s.tranche.instrument === product).reduce((a, s) => a + s.successful, 0) }));
+}
+
+/**
+ * Revenue for the selected period, and its budget when the period is whole calendar months (a budget is monthly,
+ * so a part-month has none). Executive Overview's Revenue vs target uses it under the year chart.
+ */
+export function periodRevenue(th: Thresholds, start: string, end: string): { revenue: number; budget: number | null; months: string[] } {
+  const months: string[] = [];
+  for (let m = monthKey(start); m <= monthKey(end); m = shiftMonthKey(m, 1)) months.push(m);
+  const whole = start.slice(8) === '01' && end === monthEnd(monthKey(end));
+  return { revenue: feesIn(th, start, end), budget: whole ? months.reduce((a, m) => a + revenueBudget(m), 0) : null, months };
 }

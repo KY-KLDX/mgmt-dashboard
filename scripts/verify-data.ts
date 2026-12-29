@@ -2,7 +2,7 @@
  * Reconciliation checks for the synthetic dataset. Run with `npm run verify:data`.
  * Each check mirrors a data-consistency rule from the prototype brief.
  */
-import { AS_OF, TREND_MONTHS, addDays, daysBetween } from '../src/data/asOf';
+import { AS_OF, TREND_MONTHS, addDays, daysBetween, monthEnd } from '../src/data/asOf';
 import { GOVERNANCE } from '../src/data/governance';
 import { PROFILE_CHANGES } from '../src/data/profileChanges';
 import { levelOf, riskProfileFor } from '../src/data/riskProfiles';
@@ -34,7 +34,7 @@ import { anomalies, linkedTrades, priceMoveTrades } from '../src/lib/selectors/a
 import { sharesOf, upcomingPayments, whoInvests } from '../src/lib/selectors/operations';
 import { alertsExport, activityExport } from '../src/lib/selectors/exports';
 import { toXlsx, toPdf, exportBytes } from '../src/lib/export';
-import { FEE_GROUPS, circulationByProduct, feesByMonth, revenueByProduct } from '../src/lib/selectors/fees';
+import { FEE_GROUPS, circulationByProduct, feesByMonth, periodRevenue, revenueByProduct } from '../src/lib/selectors/fees';
 
 const th = DEFAULT_THRESHOLDS;
 let failures = 0;
@@ -273,6 +273,11 @@ const ytdFees = feesIn(th, '2026-01-01', AS_OF);
 check('Revenue vs target: Σ monthly bars = year-to-date revenue', Math.abs(fyRows.reduce((a, r) => a + (r.total as number), 0) - ytdFees) < 1);
 check('Full-year target = Σ 12 monthly budgets; P&L months use the P&L budget', FY_MONTHS.length === 12 && FY_MONTHS.every((m) => { const p = PNL.find((r) => r.month === m); return revenueBudget(m) > 0 && (!p || p.budget.revenue === revenueBudget(m)); }));
 check('By product: Σ product revenue = year-to-date revenue', Math.abs(revenueByProduct(th, '2026-01-01', AS_OF).reduce((a, p) => a + p.amount, 0) - ytdFees) < 1);
+check('By product for a month = fees in that month (Overview follows the period)', ['2026-10', '2026-11', '2026-12'].every((m) => Math.abs(revenueByProduct(th, `${m}-01`, monthEnd(m)).reduce((a, p) => a + p.amount, 0) - feesIn(th, `${m}-01`, monthEnd(m))) < 1));
+check('Revenue vs target period line: whole month = that month in the chart, with its budget; part-month has no budget', (() => {
+  const nov = periodRevenue(th, '2026-11-01', '2026-11-30'); const row = feesByMonth(th, ['2026-11'])[0];
+  return Math.abs(nov.revenue - (row.total as number)) < 1 && nov.budget === revenueBudget('2026-11') && periodRevenue(th, '2026-11-05', '2026-11-30').budget === null;
+})());
 check('Trade cash recorded at price × face', TRADES.every((t) => tradeCash(t) === Math.round(t.face * t.pricePct / 100)));
 
 // ---- Round 3: funnel steps, anomalies, Finance product filter and target ---------------------

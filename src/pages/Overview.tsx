@@ -70,7 +70,7 @@ function ProgressBlock({ s, onOpen, onTip }: { s: ProgressRow; onOpen: (id: stri
   const days = daysFromAsOf(s.tranche.closeDate);
   const label = v === 'Filled' ? (s.raised > target ? 'Oversubscribed' : 'Filled') : v;
   // Above 100% the straight-line estimate is not meaningful as a number; say it is on pace to fill.
-  const tail = v === 'Filled' ? `${pct(s.raised / target, 0)} of target` : projected >= target ? 'on pace to fill' : `~${pct(projected / target, 0)} at close`;
+  const tail = v === 'Filled' ? 'target reached' : projected >= target ? 'on pace to fill' : `~${pct(projected / target, 0)} at close`;
   return (
     <li data-fit>
       <div role="button" tabIndex={0} aria-label={`${s.tranche.id} ${s.tranche.name}: ${pct(s.fulfilment, 0)} of target, ${label}. Open in Investor Operations.`}
