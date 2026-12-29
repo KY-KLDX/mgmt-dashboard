@@ -55,7 +55,7 @@ function GroupsMenu({ groups, hidden, onToggle }: { groups: { g: Group; n: numbe
   );
 }
 const GROUP_LABEL: Record<LifecycleRow['group'], string> = {
-  Current: 'Current · open for subscription', Upcoming: 'Upcoming', Active: 'Active · closed, not yet fully paid out', Redeemed: 'Redeemed',
+  Current: 'Current · open for subscription', Upcoming: 'Upcoming', Active: 'Active', Redeemed: 'Redeemed',
 };
 const ORDER: LifecycleRow['group'][] = ['Current', 'Upcoming', 'Active'];
 
