@@ -1,6 +1,6 @@
 import { investorMatches } from '../lib/identity';
-import { Users } from 'lucide-react';
-import { useState } from 'react';
+import { Columns3, Users } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { StatusBadge } from '../components/ui/Badge';
 import { DataTable, type Column } from '../components/ui/DataTable';
 import { Chips, SearchInput, Select, Tabs } from '../components/ui/Primitives';
@@ -8,7 +8,9 @@ import { Panel } from '../components/ui/Showcase';
 import { daysFromAsOf } from '../data/asOf';
 import { riskProfileFor, type RiskLevel3 } from '../data/riskProfiles';
 import { TRANCHES } from '../data/tranches';
-import { ExportMenu } from '../components/ui/ExportMenu';
+import { ExportMenu, useDismiss } from '../components/ui/ExportMenu';
+import { CSV_PEOPLE } from '../data/csvPeople';
+import { individualInvestorRecord, individualInvestorsSheet, INDIVIDUAL_INVESTOR_COLUMNS, userBalancesSheet } from '../lib/selectors/databaseExport';
 import type { ExportTable } from '../lib/export';
 import { date, int, relative, rm } from '../lib/format';
 import { otherChecks, urgencyKey, waitingStep } from '../lib/selectors/checks';
@@ -30,6 +32,61 @@ const KYC_RANK: Record<KycState, number> = { Rejected: 0, Pending: 1, 'Not start
 const AML_RANK: Record<AmlState, number> = { Rejected: 0, Pending: 1, '—': 2, Approved: 3 };
 const verification = (m: InvestorMetrics) => (isKycIncomplete(m.inv) || !m.inv.kycCompletedOn ? 'kyc' : isAmlIncomplete(m.inv) || !m.inv.amlCompletedOn ? 'aml' : 'done');
 
+type DbColumn = (typeof INDIVIDUAL_INVESTOR_COLUMNS)[number];
+/** Database columns that hold generated fake contact or identity values. */
+const CONTACT_COLS: DbColumn[] = ['Personal Title', 'Email', 'Phone Country', 'Phone', 'Date Of Birth', 'Age', 'Identification No.', 'Residential Address', 'Postcode', 'City', 'Address', 'Declaration Tax Resident'];
+/** Every database column the table can add (ID and Full Name are always in the Investor column). */
+const EXTRA_COLS = INDIVIDUAL_INVESTOR_COLUMNS.filter((c) => c !== 'ID' && c !== 'Full Name');
+const MONEY_COLS: DbColumn[] = ['Token Amount', 'Token Balance', 'Inital Token Amount'];
+const COLS_KEY = 'kldx.investorColumns';
+function loadCols(): DbColumn[] {
+  try { const v = JSON.parse(window.localStorage.getItem(COLS_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((c): c is DbColumn => (EXTRA_COLS as string[]).includes(c)) : []; } catch { return []; }
+}
+function saveCols(v: DbColumn[]) { try { window.localStorage.setItem(COLS_KEY, JSON.stringify(v)); } catch { /* storage blocked: keep in memory only */ } }
+let records: Map<string, ReturnType<typeof individualInvestorRecord>> | null = null;
+const recordFor = (id: string) => {
+  records ??= new Map(CSV_PEOPLE.map((p) => [p.id, individualInvestorRecord(p)]));
+  return records.get(id);
+};
+
+/** Show or hide the database columns. Contact fields are generated fakes and start hidden. */
+function ColumnsMenu({ shown, onChange }: { shown: DbColumn[]; onChange: (v: DbColumn[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => setOpen(false));
+  const toggle = (c: DbColumn) => onChange(shown.includes(c) ? shown.filter((x) => x !== c) : EXTRA_COLS.filter((x) => x === c || shown.includes(x)));
+  const group = (title: string, cols: DbColumn[]) => (
+    <fieldset className="px-3 py-1.5">
+      <legend className="flex w-full items-center justify-between pb-1 text-[12px] font-semibold text-ink-2">{title}
+        <span className="flex gap-2 text-[11.5px] font-medium">
+          <button type="button" className="text-accent hover:underline" onClick={() => onChange(EXTRA_COLS.filter((x) => shown.includes(x) || cols.includes(x)))}>All</button>
+          <button type="button" className="text-accent hover:underline" onClick={() => onChange(shown.filter((x) => !cols.includes(x)))}>None</button>
+        </span>
+      </legend>
+      {cols.map((c) => (
+        <label key={c} className="flex items-center gap-2 py-0.5 text-[12.5px]"><input type="checkbox" checked={shown.includes(c)} onChange={() => toggle(c)} />{c}</label>
+      ))}
+    </fieldset>
+  );
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} title="Columns" aria-label="Columns"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-[12.5px] text-ink-2 hover:bg-sunken hover:text-ink">
+        <Columns3 size={15} aria-hidden />Columns{shown.length > 0 && <span className="num rounded bg-accent-soft px-1 text-[11px] font-semibold text-accent">+{shown.length}</span>}
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Choose columns" className="fixed inset-x-4 top-24 z-40 max-h-[70vh] overflow-auto sm:absolute sm:inset-x-auto sm:right-0 sm:top-9 sm:max-h-[460px] sm:w-72 rounded-xl border border-line bg-surface py-1 shadow-lift animate-fadein">
+          <p className="px-3 pb-1 pt-1.5 text-[11.5px] text-ink-3">Add any column from the database export. The view above stays as it is.</p>
+          {group('Contact and identity (synthetic)', CONTACT_COLS)}
+          <div className="border-t border-line" />
+          {group('Profile, status and money', EXTRA_COLS.filter((c) => !CONTACT_COLS.includes(c)))}
+          <p className="border-t border-line px-3 pb-1.5 pt-1.5 text-[11px] text-ink-3">Contact values are generated fakes (example.invalid emails, SYN- IC numbers), never the real export.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * The full investor list (account ID and name). Chart, funnel and alert clicks above set `listKey`, which
  * narrows the table to those investors and shows a removable filter chip. Latest snapshot:
@@ -44,6 +101,8 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
   const [risk, setRisk] = useState('');
   const [tranche, setTranche] = useState('');
   const [subStatus, setSubStatus] = useState('');
+  const [dbCols, setDbCols] = useState<DbColumn[]>(loadCols);
+  const changeCols = (v: DbColumn[]) => { setDbCols(v); saveCols(v); };
   const bandRows = bands(bandCfg);
   const list = listKey ? resolveInvestorList(listKey, { thresholds, bands: bandCfg, period }) : null;
 
@@ -99,6 +158,16 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
       const n = otherChecks(m, thresholds);
       return n ? <span className="block min-w-[180px] max-w-[300px] text-[12.5px]">{n}</span> : <span className="text-ink-3">—</span>;
     }, sort: (m) => urgencyKey(m, thresholds) },
+    ...dbCols.map((c): Column<InvestorMetrics> => ({
+      key: `db:${c}`, header: c, align: MONEY_COLS.includes(c) || c === 'Age' ? 'right' : undefined,
+      tip: CONTACT_COLS.includes(c) ? `${c} from the database layout. Synthetic: a generated fake value, not the real export.` : `${c}, as in the database export (synthetic data).`,
+      render: (m) => {
+        const v = recordFor(m.inv.id)?.[c] ?? '';
+        if (v === '') return <span className="text-ink-3">—</span>;
+        return MONEY_COLS.includes(c) ? rm(Number(v)) : <span className={`block whitespace-nowrap ${CONTACT_COLS.includes(c) ? 'text-ink-2' : ''}`} data-testid={`db-${c}`}>{v}</span>;
+      },
+      sort: (m) => recordFor(m.inv.id)?.[c] ?? '',
+    })),
   ];
 
   const exportInvestors = (): ExportTable => ({ name: 'kldx-investors', title: 'All investors', header:
@@ -114,7 +183,13 @@ export function InvestorTable({ listKey, onClearList }: { listKey: string; onCle
         info="Every investor record, by account ID and name. Sorted by what needs a manual check first. Clicking a band, funnel stage, alert or headline card above filters this list."
         actions={<>
           <Tabs label="Sort investors" value={tab} onChange={setTab} tabs={[{ key: 'urgency', label: 'Needs checking' }, { key: 'current', label: 'By subscriptions' }, { key: 'deposits', label: 'By deposits' }, { key: 'wallet', label: 'By wallet' }]} />
-          <ExportMenu label="Download investors" note="All investors matching the filters" table={exportInvestors} />
+          <ColumnsMenu shown={dbCols} onChange={changeCols} />
+          <ExportMenu label="Download investors" note="Current view: all investors matching the filters" table={exportInvestors}
+            extras={[
+              { label: 'Individual Investors · database layout', table: () => individualInvestorsSheet() },
+              { label: 'User Account Balances · database layout', table: userBalancesSheet },
+            ]}
+            extrasNote="Same columns as the database export, every account, synthetic values. Contact fields are generated fakes." />
         </>}>
         <div className="flex flex-wrap items-end gap-3 border-y border-line px-6 py-3">
           <SearchInput id="inv-q" value={q} onChange={setQ} placeholder="ID or name, e.g. 79702 or Irfan" />

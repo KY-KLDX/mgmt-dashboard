@@ -19,6 +19,7 @@ import { CYBER_RISKS, INCIDENTS } from '../src/data/tech';
 import { DEFAULT_BANDS, DEFAULT_THRESHOLDS } from '../src/data/thresholds';
 import { TRANCHES } from '../src/data/tranches';
 import { buildAlerts } from '../src/lib/selectors/alerts';
+import { individualInvestorsSheet, userBalancesSheet } from '../src/lib/selectors/databaseExport';
 import { allTrancheStats, closedPnl, monthlyRevenue, periodFinance, trancheShortName } from '../src/lib/selectors/finance';
 import { activeInvestors, allInvestorMetrics, bands, funnel, isKycIncomplete, isAmlIncomplete, verifiedInvestors } from '../src/lib/selectors/investors';
 import { INVESTOR_CLASSES, PRODUCTS } from '../src/data/types';
@@ -323,6 +324,24 @@ check('Excel and PDF writers produce valid headers', xl[0] === 0x50 && xl[1] ===
   check('Admin accounts: created in 2026 = accounts dated in 2026', ad.created.length === ADMIN_ACCOUNTS.filter((x) => x.createdOn.startsWith('2026')).length && ad.created.length === ad.createdYtd.length);
   check('Admin accounts: no email, phone or other contact fields', ADMIN_ACCOUNTS.every((x) => Object.keys(x).every((k) => !/mail|phone|ic|address/i.test(k)) && !/@/.test(JSON.stringify(x))));
   check('Tranche short name drops the issuer prefix', trancheShortName(TRANCHES.find((t) => t.id === 'TR-2605')!) === 'Note 1' && trancheShortName(TRANCHES.find((t) => t.id === 'TR-2604')!) === 'Green Sukuk 1' && TRANCHES.every((t) => trancheShortName(t).length > 0));
+}
+
+// ---- Database-layout downloads (Operations) ------------------------------------------
+{
+  const inv = individualInvestorsSheet(); const bal = userBalancesSheet();
+  const INV_HEAD = 'ID|Personal Title|Full Name|Email|Phone Country|Phone|Date Of Birth|Age|Age Group|Identification No.|Gender|Nationality|Country of Residence|Residential Address|Postcode|City|State|Address|Occupation|Industry|Investor Type|Estimated Net Worth|Token Amount|Source Of Income|Investment Holding Strategy|Date Account Created|Date Submitted|Last Login|Kyc Status|Date AML Approved|Aml Status|Final Risk Rating|Account active - or not|Referral Supplier Id|Declaration Tax Resident|Token Balance|Inital Token Amount';
+  const BAL_HEAD = 'Account ID|Account Name|Email|Phone Country|Phone|Account Type|Investor Type|Gender|Inital Token Amount|Token Value|Available Balance 1|Referral Supplier Id';
+  check('Individual Investors download: the 37 export headers, same order and spelling', inv.header.join('|') === INV_HEAD && inv.header.length === 37);
+  check('User Account Balances download: the 12 export headers, same order and spelling', bal.header.join('|') === BAL_HEAD && bal.header.length === 12);
+  check('Individual Investors download: one row per investor (1,861), every row full width', inv.rows.length === 1861 && inv.rows.every((r) => r.length === 37));
+  const col = (t: typeof inv, h: string) => t.rows.map((r) => r[t.header.indexOf(h)]);
+  const sum = (xs: unknown[]) => xs.reduce<number>((a, x) => a + Number(x || 0), 0);
+  check('User Account Balances: Σ Token Value = Σ held now in the export (RM 63.91m)', Math.abs(sum(col(bal, 'Token Value')) - CSV_PEOPLE.reduce((a, p) => a + p.value, 0)) < 1 && Math.round(sum(col(bal, 'Token Value')) / 1e4) === 6391);
+  check('Individual Investors: Σ Token Amount = total ever subscribed (RM 163.75m)', Math.round(sum(col(inv, 'Token Amount')) / 1e4) === 16375);
+  const emails = [...col(inv, 'Email'), ...col(bal, 'Email')].map(String);
+  check('Generated contact fields are fake by format: example.invalid email, +60 0-555 phone, SYN- IC', emails.every((e) => /^\d{5}@example\.invalid$/.test(e))
+    && [...col(inv, 'Phone'), ...col(bal, 'Phone')].every((x) => /^0-555\d \d{4}$/.test(String(x))) && col(inv, 'Identification No.').every((x) => /^SYN-\d{6}-\d{4}$/.test(String(x))));
+  check('Database downloads are deterministic', JSON.stringify(individualInvestorsSheet().rows) === JSON.stringify(inv.rows));
 }
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

@@ -99,8 +99,8 @@ export function PeriodLabel() {
 /** One line under the period picker explaining which panels it changes. */
 export function ScopeNote() {
   return (
-    <span data-testid="scope-note" className="text-[12.5px] text-ink-3">
-      Panels with a date beside the title follow this. The rest show the position on {dateShort(AS_OF)}.
+    <span data-testid="scope-note" className="inline-flex items-center">
+      <InfoTip label="What the period changes" text={`Panels with a date beside the title follow this period. The rest show the position on ${dateShort(AS_OF)}.`} />
     </span>
   );
 }

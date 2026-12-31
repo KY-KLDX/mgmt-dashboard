@@ -36,7 +36,7 @@ function ExportModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   return (
     <Modal open={open} onClose={onClose} title="Export management pack" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={confirm}>Prepare demo export</Button></>}>
       <div className="space-y-4">
-        <p className="rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] text-ink-2">Demo only. The prototype does not create files containing investor data. A production export would be generated server-side under access control and logged.</p>
+        <p className="rounded-lg bg-warn-soft px-3 py-2 text-[12.5px] text-ink-2">Demo only: this pack creates no file. To download investor data in the database layout (Individual Investors, User Account Balances), use the download button on Operations → All investors. A production export would be generated server-side under access control and logged.</p>
         <fieldset>
           <legend className="mb-1.5 text-[12px] font-medium text-ink-3">Content</legend>
           <select aria-label="Export scope" value={scope} onChange={(e) => setScope(e.target.value as PageKey | 'all')} className="h-9 w-full rounded-lg border border-line bg-surface px-2 text-[13px]">

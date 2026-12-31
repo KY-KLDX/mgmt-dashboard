@@ -155,7 +155,7 @@ export function holdersByClass(trancheId: string) {
   });
 }
 
-// ---- Upcoming payments to investors (shared by Investor Operations and Finance) ------------
+// ---- Upcoming payments to investors (shared by Operations and Finance) ------------
 
 export interface UpcomingPayment {
   key: string; trancheId: string; due: string; days: number; type: string; amount: number;

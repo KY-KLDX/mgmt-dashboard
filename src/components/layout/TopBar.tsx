@@ -1,7 +1,7 @@
 import { Bell, BookOpen, CalendarDays, ChevronDown, Database, Download, RefreshCw } from 'lucide-react';
 import { AS_OF, AS_OF_LABEL } from '../../data/asOf';
 import { PAGES } from '../../lib/nav';
-import { MIN_DATE, PERIOD_OPTIONS, keyForRange, type PeriodKey, type Range } from '../../lib/period';
+import { MIN_DATE, PERIOD_OPTIONS, type PeriodKey, type Range } from '../../lib/period';
 import { HeaderSearch } from './HeaderSearch';
 import { useApp } from '../../state/AppState';
 import { Button } from '../ui/Primitives';
@@ -29,7 +29,9 @@ function HeaderArt() {
 
 export function TopBar() {
   const { page, period, periodKey, dispatch, alerts, seen } = useApp();
-  const setRange = (r: Range) => dispatch({ type: 'period', key: keyForRange(r), custom: r });
+  const setRange = (r: Range) => dispatch({ type: 'period', key: 'CUSTOM', custom: r });
+  const custom = periodKey === 'CUSTOM';
+  const hint = 'Choose “Custom dates” in the period menu to edit the dates';
   const title = PAGES.find((p) => p.key === page)!.title;
   const attention = alerts.filter((a) => a.severity === 'Critical' || a.severity === 'High').length;
   const fresh = alerts.filter((a) => (a.severity === 'Critical' || a.severity === 'High') && !seen.includes(a.id));
@@ -65,17 +67,17 @@ export function TopBar() {
           <label htmlFor="period" className="sr-only">Reporting period</label>
           <span className="relative inline-flex items-center">
             <CalendarDays size={17} className="pointer-events-none absolute left-3 text-ink-2" aria-hidden />
-            <select id="period" value={periodKey} onChange={(e) => dispatch({ type: 'period', key: e.target.value as PeriodKey })}
+            <select id="period" value={periodKey} onChange={(e) => { const k = e.target.value as PeriodKey; dispatch(k === 'CUSTOM' ? { type: 'period', key: k, custom: { start: period.start, end: period.end } } : { type: 'period', key: k }); }}
               className="h-10 appearance-none rounded-lg border border-line bg-surface pl-10 pr-9 text-[14px] font-semibold text-ink shadow-card">
-              {periodKey === 'CUSTOM' && <option value="CUSTOM" hidden>Custom dates</option>}
               {PERIOD_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+              <option value="CUSTOM">Custom dates</option>
             </select>
             <ChevronDown size={16} className="pointer-events-none absolute right-3 text-ink-2" aria-hidden />
           </span>
           <span className="flex items-center gap-1.5 text-[13px] text-ink-3">
-            <DateField id="from" label="Start date" min={MIN_DATE} max={period.end} value={period.start} onChange={(v) => setRange({ start: v, end: period.end })} />
+            <DateField id="from" label="Start date" min={MIN_DATE} max={period.end} value={period.start} onChange={(v) => setRange({ start: v, end: period.end })} disabled={!custom} disabledHint={hint} />
             <span aria-hidden>–</span>
-            <DateField id="to" label="End date" min={period.start} max={AS_OF} value={period.end} onChange={(v) => setRange({ start: period.start, end: v })} />
+            <DateField id="to" label="End date" min={period.start} max={AS_OF} value={period.end} onChange={(v) => setRange({ start: period.start, end: v })} disabled={!custom} disabledHint={hint} />
           </span>
           <ScopeNote />
         </div>

@@ -47,7 +47,7 @@ export function InfoTip({ text, label = 'More information', wide = false }: { te
     <span className="relative inline-flex">
       <button type="button" aria-label={label} aria-describedby={open ? id : undefined}
         onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
-        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        onClick={(e) => { e.stopPropagation(); setOpen(true); }}
         className="rounded-full text-ink-3 hover:text-ink">
         <Info size={14} aria-hidden />
       </button>

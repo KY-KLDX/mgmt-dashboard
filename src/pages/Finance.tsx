@@ -46,7 +46,7 @@ export function FinancePage() {
   const receivable = inv.reduce((a, i) => a + i.outstanding, 0);
   const fin = periodFinance(period, thresholds);
   const cmp = period.compare ? periodFinance(period.compare, thresholds) : null;
-  // Same comparison label as the Overview and Investor Operations cards.
+  // Same comparison label as the Overview and Operations cards.
   const cl = period.compare ? `vs ${period.compare.label.replace(/^same point in /, '').replace(/^(\w{3})\w* (\d{4})$/, '$1 $2')}` : 'vs budget';
   const stats = allTrancheStats(thresholds);
   const flows = useWorkflows(stats, records);
@@ -55,7 +55,7 @@ export function FinancePage() {
   const revenueCmp = period.compare ? feesIn(thresholds, period.compare.start, period.compare.end) : null;
   const months = useMemo(() => feesByMonth(thresholds, TREND_MONTHS), [thresholds]);
 
-  // Payments due to investors in the next 30 days (same selector as Investor Operations' Upcoming payments).
+  // Payments due to investors in the next 30 days (same selector as Operations' Upcoming payments).
   const due = upcomingPayments(thresholds, 30, records);
   const dueAmt = due.reduce((a, n) => a + n.amount, 0);
   const dueIn_ = due.reduce((a, n) => a + n.received, 0);

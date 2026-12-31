@@ -15,8 +15,13 @@ export function useDismiss(ref: RefObject<HTMLElement>, open: boolean, close: ()
   }, [open, close, ref]);
 }
 
+/** An extra download offered under the normal formats, e.g. a sheet laid out like a database export. */
+export interface ExtraExport { label: string; table: () => ExportTable; formats?: ('csv' | 'xlsx')[] }
+
 /** Icon-only download button with a CSV / Excel / PDF menu. `table` is built on demand, so it always matches the screen. */
-export function ExportMenu({ label, table, note = 'All rows in this view' }: { label: string; table: () => ExportTable; note?: string }) {
+export function ExportMenu({ label, table, note = 'All rows in this view', extras, extrasNote }: {
+  label: string; table: () => ExportTable; note?: string; extras?: ExtraExport[]; extrasNote?: string;
+}) {
   const { toast } = useApp();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -29,7 +34,7 @@ export function ExportMenu({ label, table, note = 'All rows in this view' }: { l
         <Download size={15} aria-hidden />
       </button>
       {open && (
-        <div role="menu" aria-label={label} className="absolute right-0 top-9 z-40 w-48 rounded-xl border border-line bg-surface p-1 shadow-lift animate-fadein"
+        <div role="menu" aria-label={label} className={`z-40 ${extras ? 'fixed inset-x-4 top-24 sm:absolute sm:inset-x-auto sm:right-0 sm:top-9 sm:w-72' : 'absolute right-0 top-9 w-48'} rounded-xl border border-line bg-surface p-1 shadow-lift animate-fadein`}
           onKeyDown={(e) => {
             const items = [...(e.currentTarget.querySelectorAll('[role=menuitem]') as NodeListOf<HTMLButtonElement>)];
             const i = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -44,6 +49,18 @@ export function ExportMenu({ label, table, note = 'All rows in this view' }: { l
             </button>
           ))}
           <p className="px-3 pb-1.5 pt-1 text-[11px] text-ink-3">{note}</p>
+          {extras && extras.map((x) => (
+            <div key={x.label} className="border-t border-line pt-1" data-testid="export-extra">
+              <p className="px-3 pt-1 text-[12px] font-semibold text-ink-2">{x.label}</p>
+              {(x.formats ?? ['csv', 'xlsx']).map((k) => (
+                <button key={k} role="menuitem" type="button" onClick={() => { close(); void exportTable(x.table(), k, toast); }}
+                  className="flex w-full items-center rounded-lg px-3 py-1.5 text-left text-[13px] hover:bg-sunken focus:bg-sunken focus:outline-none">
+                  {EXPORT_FORMATS.find((f) => f.key === k)?.label}
+                </button>
+              ))}
+            </div>
+          ))}
+          {extrasNote && <p className="px-3 pb-1.5 pt-1 text-[11px] text-ink-3">{extrasNote}</p>}
         </div>
       )}
     </div>

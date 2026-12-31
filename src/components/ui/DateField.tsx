@@ -15,8 +15,10 @@ function parse(text: string): string | null {
  * Date input that always reads day first (dd/mm/yyyy), whatever the browser's locale.
  * The native picker is kept behind the calendar button. The value stays ISO (yyyy-mm-dd).
  */
-export function DateField({ id, value, onChange, min, max, label, className = '', size = 'md' }: {
+export function DateField({ id, value, onChange, min, max, label, className = '', size = 'md', disabled = false, disabledHint }: {
   id: string; value: string; onChange: (iso: string) => void; min?: string; max?: string; label: string; className?: string; size?: 'md' | 'sm';
+  /** Greyed out and read-only, e.g. while a preset period is selected. */
+  disabled?: boolean; disabledHint?: string;
 }) {
   const [text, setText] = useState(ddmmyyyy(value));
   const [bad, setBad] = useState(false);
@@ -33,10 +35,10 @@ export function DateField({ id, value, onChange, min, max, label, className = ''
   return (
     <span className={`relative inline-flex items-center ${className}`}>
       <label htmlFor={id} className="sr-only">{label} (dd/mm/yyyy)</label>
-      <input id={id} value={text} inputMode="numeric" placeholder="dd/mm/yyyy" aria-invalid={bad || undefined}
+      <input id={id} value={text} inputMode="numeric" placeholder="dd/mm/yyyy" aria-invalid={bad || undefined} disabled={disabled} title={disabled ? disabledHint : undefined}
         onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
-        className={`num rounded-lg border bg-surface pl-2.5 pr-8 text-ink ${size === 'sm' ? 'h-8 w-[124px] text-[12.5px]' : 'h-10 w-[128px] text-[13.5px]'} ${bad ? 'border-crit' : 'border-line'}`} />
-      <button type="button" onClick={open} aria-label={`Pick ${label.toLowerCase()}`} className="absolute right-1.5 rounded p-1 text-ink-3 hover:bg-sunken hover:text-ink">
+        className={`num rounded-lg border bg-surface pl-2.5 pr-8 text-ink ${size === 'sm' ? 'h-8 w-[124px] text-[12.5px]' : 'h-10 w-[128px] text-[13.5px]'} ${bad ? 'border-crit' : 'border-line'} disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-3`} />
+      <button type="button" onClick={open} disabled={disabled} aria-label={`Pick ${label.toLowerCase()}`} className="absolute right-1.5 rounded p-1 text-ink-3 hover:bg-sunken hover:text-ink disabled:pointer-events-none disabled:opacity-50">
         <CalendarDays size={15} aria-hidden />
       </button>
       <input ref={picker} type="date" tabIndex={-1} aria-hidden min={min} max={max} value={value}

@@ -26,7 +26,7 @@ export function shortTitle(a: Alert): string {
     .replace(/ \(synthetic\)$/, '');
 }
 
-/** Read-only detail shown while hovering a tranche row; clicking goes to Investor Operations. */
+/** Read-only detail shown while hovering a tranche row; clicking goes to Operations. */
 function TrancheHoverCard({ row: s, x, y }: { row: ProgressRow; x: number; y: number }) {
   const days = daysFromAsOf(s.tranche.closeDate);
   const left = Math.min(x + 16, window.innerWidth - 300);
@@ -45,7 +45,7 @@ function TrancheHoverCard({ row: s, x, y }: { row: ProgressRow; x: number; y: nu
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
         {facts.map(([k, v]) => <Fragment key={k}><dt className="text-ink-3">{k}</dt><dd className="num text-right">{v}</dd></Fragment>)}
       </dl>
-      <div className="mt-2.5 border-t border-line pt-2 text-[11.5px] text-accent-ink">Click for full detail in Investor Operations</div>
+      <div className="mt-2.5 border-t border-line pt-2 text-[11.5px] text-accent-ink">Click for full detail in Operations</div>
     </div>
   );
 }
@@ -73,7 +73,7 @@ function ProgressBlock({ s, onOpen, onTip }: { s: ProgressRow; onOpen: (id: stri
   const tail = v === 'Filled' ? 'target reached' : projected >= target ? 'on pace to fill' : `~${pct(projected / target, 0)} at close`;
   return (
     <li data-fit>
-      <div role="button" tabIndex={0} aria-label={`${s.tranche.id} ${s.tranche.name}: ${pct(s.fulfilment, 0)} of target, ${label}. Open in Investor Operations.`}
+      <div role="button" tabIndex={0} aria-label={`${s.tranche.id} ${s.tranche.name}: ${pct(s.fulfilment, 0)} of target, ${label}. Open in Operations.`}
         onClick={() => onOpen(s.tranche.id)} onKeyDown={(e) => { if (e.key === 'Enter') onOpen(s.tranche.id); }}
         onMouseMove={(e) => onTip({ row: s, x: e.clientX, y: e.clientY })} onMouseLeave={() => onTip(null)}
         className="-mx-3 cursor-pointer rounded-xl px-3 py-2 hover:bg-sunken/70 focus-visible:bg-sunken focus-visible:outline-none">
@@ -191,7 +191,7 @@ export function OverviewPage() {
   ];
   const total = groups.reduce((a, g) => a + g.n, 0);
 
-  // Executive view: live tranches with a verdict, then upcoming ones on a single line each. Closed tranches live in Investor Operations.
+  // Executive view: live tranches with a verdict, then upcoming ones on a single line each. Closed tranches live in Operations.
   const progressAll = subscriptionProgress(thresholds, 0);
   const current = progressAll.filter((r) => r.section === 'Current');
   const upcoming = progressAll.filter((r) => r.section === 'Upcoming');
@@ -231,7 +231,7 @@ export function OverviewPage() {
 
       <div className={`grid grid-cols-1 gap-5 xl:grid-cols-12 ${fill.height ? 'min-h-0 flex-1 grid-rows-[minmax(0,1fr)]' : ''}`}>
         <div className="min-h-0 min-w-0 xl:col-span-7">
-          <Panel icon={Target} title="Subscription progress" scope="snapshot" info="Will each live tranche reach its target? Expected at close is a straight-line estimate from the average daily pace so far. Full detail is in Investor Operations.">
+          <Panel icon={Target} title="Subscription progress" scope="snapshot" info="Will each live tranche reach its target? Expected at close is a straight-line estimate from the average daily pace so far. Full detail is in Operations.">
             {/* Nothing is hidden: if the card is shorter than the list, it scrolls inside the card. */}
             <div ref={fitProgress.ref} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-6 pb-3">
               <ul className="divide-y divide-line/70" aria-label="Live tranches">
@@ -241,7 +241,7 @@ export function OverviewPage() {
                 <ul data-fit data-upcoming className="mt-1 border-t border-line pt-1.5" aria-label="Upcoming tranches">
                   {upcoming.map((s) => (
                     <li key={s.tranche.id}>
-                      <button onClick={() => openInOps(s.tranche.id)} aria-label={`${s.tranche.id} ${s.tranche.name}: opens ${date(s.tranche.openDate)}. Open in Investor Operations.`}
+                      <button onClick={() => openInOps(s.tranche.id)} aria-label={`${s.tranche.id} ${s.tranche.name}: opens ${date(s.tranche.openDate)}. Open in Operations.`}
                         className="-mx-2 flex w-[calc(100%+1rem)] flex-wrap items-baseline gap-x-2 rounded-lg px-2 py-1 text-left text-[12.5px] hover:bg-sunken/70">
                         <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-3">Upcoming</span>
                         <span className="font-semibold">{s.tranche.id}</span>

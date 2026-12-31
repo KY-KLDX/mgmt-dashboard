@@ -1,4 +1,4 @@
-// Browser smoke test: search, period control, Overview → Investor Operations, Finance payment recording, sidebar, notifications and governance update.
+// Browser smoke test: search, period control, Overview → Operations, Finance payment recording, sidebar, notifications and governance update.
 // Usage: start `npm run dev`, then `node scripts/smoke.mjs [baseUrl]`.
 import { chromium } from 'playwright-core';
 const BASE = process.argv[2] ?? 'http://127.0.0.1:5173/';
@@ -14,7 +14,7 @@ const nav = (name) => p.getByRole('navigation', { name: 'Primary' }).getByRole('
 await p.goto(BASE); await p.waitForTimeout(900);
 
 // Pages render
-for (const page of [/Finance/, /Investor Operations/, /Issuers/, /Technology/, /Governance/, /Executive Overview/]) {
+for (const page of [/Finance/, /Operations/, /Issuers/, /Technology/, /Governance/, /Executive Overview/]) {
   await nav(page); await p.waitForTimeout(250);
 }
 check('All six pages render', errors.length === 0);
@@ -38,14 +38,17 @@ await p.keyboard.press('Escape');
 // Period control
 await p.locator('#period').selectOption({ label: 'September 2026' }); await p.waitForTimeout(200);
 check('Month pick sets dates (day first)', (await p.locator('#from').inputValue()) === '01/09/2026' && (await p.locator('#to').inputValue()) === '30/09/2026');
+check('Dates are greyed out while a month is selected', await p.locator('#from').isDisabled() && await p.locator('#to').isDisabled());
+await p.locator('#period').selectOption({ label: 'Custom dates' }); await p.waitForTimeout(150);
+check('Custom dates keeps the range and unlocks the dates', !(await p.locator('#from').isDisabled()) && (await p.locator('#from').inputValue()) === '01/09/2026');
 await p.locator('#from').fill('10/09/2026'); await p.locator('#from').press('Enter'); await p.waitForTimeout(200);
-check('Editing a date makes a custom range', (await p.locator('#period').inputValue()) === 'CUSTOM');
+check('Editing a date keeps a custom range', (await p.locator('#period').inputValue()) === 'CUSTOM' && (await p.locator('#from').inputValue()) === '10/09/2026');
 await p.locator('#period').selectOption({ label: 'Year to date 2026' }); await p.waitForTimeout(200);
 check('Year to date option', (await p.locator('#from').inputValue()) === '01/01/2026');
 check('No demo settings button', (await p.getByRole('button', { name: /Demo settings/ }).count()) === 0);
 
 // Investors page: activity feed and exceptions
-await nav(/Investor Operations/); await p.waitForTimeout(300);
+await nav(/Operations/); await p.waitForTimeout(300);
 check('Investors page shows activity feed', await p.getByText('Recent investor activity').isVisible());
 await p.getByRole('tab', { name: 'Profile', exact: true }).click(); await p.waitForTimeout(150);
 check('Profile updates name the field only', await p.evaluate(() => document.body.innerText.includes('Updated investor classification') && !document.body.innerText.includes('→ Sophisticated')));
@@ -86,16 +89,16 @@ await p.getByRole('button', { name: /View all activity/ }).click(); await p.wait
 check('View all activity opens the full feed', (await p.locator('[role=dialog] h2').first().innerText()) === 'Investor activity');
 await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 
-// Overview subscription progress: hover shows detail, click goes to Investor Operations (no drawer)
+// Overview subscription progress: hover shows detail, click goes to Operations (no drawer)
 await nav(/Executive Overview/); await p.waitForTimeout(400);
-const ovRow = p.locator('[role=button][aria-label*="Open in Investor Operations"]').first();
+const ovRow = p.locator('[role=button][aria-label*="Open in Operations"]').first();
 const ovId = (await ovRow.getAttribute('aria-label')).split(' ')[0];
 check('Overview progress shows verdicts, no recently closed', await p.evaluate(() => /Upcoming/i.test(document.body.innerText) && /At risk/.test(document.body.innerText) && /at close|on pace to fill/.test(document.body.innerText) && !/Recently closed/i.test(document.body.innerText)));
 await ovRow.hover(); await p.waitForTimeout(200);
-check('Hovering a tranche shows the detail card', await p.getByRole('tooltip').filter({ hasText: 'Investor Operations' }).isVisible());
+check('Hovering a tranche shows the detail card', await p.getByRole('tooltip').filter({ hasText: 'Operations' }).isVisible());
 await ovRow.click(); await p.waitForTimeout(700);
 check('Clicking a tranche opens no drawer', (await p.locator('[role=dialog]').count()) === 0);
-check('…and lands on Investor Operations with the row highlighted', await p.locator(`#sp-${ovId}`).evaluate((el) => el.className.includes('bg-accent-soft')), ovId);
+check('…and lands on Operations with the row highlighted', await p.locator(`#sp-${ovId}`).evaluate((el) => el.className.includes('bg-accent-soft')), ovId);
 const spText = await p.locator('#subscription-progress').innerText();
 check('Subscription progress: one table with Product and After close, no Gross requests or Daily pace', /Product/.test(spText) && /After close/.test(spText) && /Investment note/.test(spText) && !/Gross requests|Daily pace/i.test(spText) && !/Allocation & minting/i.test(await p.evaluate(() => document.body.innerText)));
 { const c = await p.locator('#sp-TR-2605 td').first().innerText(); check('Subscription progress: tranche cell shows the note number, not the issuer again', /Note 1/.test(c) && !/Arus Marine/.test(c), c.replace(/\s+/g, ' ')); }
@@ -128,7 +131,7 @@ check('Panels say whether the period changes them', (await p.locator('[data-scop
   const m = await b.newPage({ viewport: { width: 390, height: 844 } });
   await m.goto(BASE); await m.waitForTimeout(900);
   check('Phone: no sideways overflow on Overview', await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  const fits = await m.locator('[role=button][aria-label*="Open in Investor Operations"]').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); const c = el.closest('section').getBoundingClientRect(); return r.left >= c.left - 1 && r.right <= c.right + 1; }));
+  const fits = await m.locator('[role=button][aria-label*="Open in Operations"]').evaluateAll((els) => els.every((el) => { const r = el.getBoundingClientRect(); const c = el.closest('section').getBoundingClientRect(); return r.left >= c.left - 1 && r.right <= c.right + 1; }));
   check('Phone: every tranche block fully visible in its card', fits);
   await m.close();
 }
@@ -136,11 +139,11 @@ check('Panels say whether the period changes them', (await p.locator('[data-scop
 // Top period dates read day first
 check('Period dates read dd/mm/yyyy', /^\d{2}\/\d{2}\/\d{4}$/.test(await p.locator('#from').inputValue()) && /^\d{2}\/\d{2}\/\d{4}$/.test(await p.locator('#to').inputValue()));
 
-// Sidebar: 'Investor Operations' stays on one line when selected
-await nav(/Investor Operations/); await p.waitForTimeout(200);
-const navBtn = p.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: /Investor Operations/ });
+// Sidebar: 'Operations' stays on one line when selected
+await nav(/Operations/); await p.waitForTimeout(200);
+const navBtn = p.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: /Operations/ });
 const lineH = await navBtn.evaluate((el) => { const s = el.querySelector('span.flex-1'); return { h: s.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(s).lineHeight) }; });
-check('Sidebar: "Investor Operations" fits on one line when selected', lineH.h <= lineH.lh * 1.3, `${Math.round(lineH.h)}px`);
+check('Sidebar: "Operations" fits on one line when selected', lineH.h <= lineH.lh * 1.3, `${Math.round(lineH.h)}px`);
 
 // Finance: pipeline, tranche position, payment schedule recording
 await nav(/Finance/); await p.waitForTimeout(500);
@@ -165,11 +168,11 @@ await issuerP2.getByRole('checkbox').uncheck(); await p.waitForTimeout(250);
 check('Schedule: unticking restores the shortfall', /RM 587,538 · P2 short/.test(await mer.innerText()));
 
 // Phase 2: waterfall funnel, trading activity, alert tabs, upcoming payments, Issuers investors, Overview revenue
-await nav(/Investor Operations/); await p.waitForTimeout(400);
+await nav(/Operations/); await p.waitForTimeout(400);
 check('Funnel: opens on All investors, headline counts who stopped', (await p.getByRole('tab', { name: 'All investors' }).getAttribute('aria-selected')) === 'true' && /[\d,]+ of 1,861 hold tokens now · [\d,]+ stopped/.test((await p.getByTestId('funnel-headline').innerText()).replace(/\s+/g, ' ')));
 { const f = await p.locator('section', { has: p.locator('h2', { hasText: 'Onboarding funnel' }) }).innerHTML(); check('Funnel: Email verified step and an Invest step before Holding', /Email not verified/.test(f) && /Never invested/.test(f)); }
 check('Risk rating says Pending review, not Pending (AML)', /Pending review/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Risk rating' }) }).innerText()) && !(await p.evaluate(() => document.body.innerText.includes('Pending (AML)'))));
-check('Value bands moved off Investor Operations', (await p.locator('h2', { hasText: 'Value bands' }).count()) === 0);
+check('Value bands moved off Operations', (await p.locator('h2', { hasText: 'Value bands' }).count()) === 0);
 await p.locator('[role=button][aria-label*="List investors"]').nth(1).hover(); await p.waitForTimeout(150);
 { const t = await p.getByTestId('funnel-tip').innerText(); check('Funnel: hovering a step shows percentages', /% of the [\d,]+ who reached this step/.test(t) && /% of registered/.test(t), t.replace(/\s+/g, ' ')); }
 await p.locator('[role=button][aria-label*="List investors"]').first().click(); await p.waitForTimeout(500);
@@ -218,7 +221,8 @@ await prod.getByRole('tab', { name: 'Revenue' }).click(); await p.waitForTimeout
   await p.locator('#period').selectOption(before); await p.waitForTimeout(300);
 }
 check('KPI cards explain themselves on hover', await (async () => { await p.locator('[data-testid=kpi-tip]').first().locator('..').hover(); await p.waitForTimeout(100); return p.locator('[data-testid=kpi-tip]').first().isVisible(); })());
-check('Period picker explains which panels it changes; no pill tags', /follow this/.test(await p.getByTestId('scope-note').innerText()) && (await p.locator('[data-scope=period]').first().innerText()).length > 0);
+await p.getByTestId('scope-note').getByRole('button').click(); await p.waitForTimeout(100);
+check('Period picker explains which panels it changes behind an (i); no pill tags', /follow this period/.test(await p.getByTestId('scope-note').innerText()) && (await p.locator('[data-scope=period]').first().innerText()).length > 0);
 check('Overview: a filled tranche says "target reached", not a second %', !/\d+% of target/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Subscription progress' }) }).innerText()));
 await nav(/Finance/); await p.waitForTimeout(400);
 {
@@ -250,6 +254,21 @@ await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 check('Attention count drops after closing item', (await attention()) === before - 1, `${before} → ${await attention()}`);
 await p.getByRole('button', { name: /Notifications:/ }).click(); await p.waitForTimeout(200);
 check('Notifications panel groups items', await p.evaluate(() => /OVERDUE/i.test(document.body.innerText) && /THIS WEEK/i.test(document.body.innerText)));
+// Database-layout downloads and the Columns menu (Operations only)
+await p.keyboard.press('Escape'); await p.waitForTimeout(150); await nav(/Executive Overview/); await p.waitForTimeout(400);
+check('Executive Overview offers no database-layout downloads', (await p.getByTestId('export-extra').count()) === 0 && !(await p.evaluate(() => document.body.innerText.includes('database layout'))));
+await nav(/Operations/); await p.waitForTimeout(500);
+{ const tbl = p.locator('#investor-table');
+  check('Investor table: contact columns hidden by default', !/@example\.invalid/.test(await tbl.innerText()));
+  await tbl.getByRole('button', { name: 'Download investors' }).click(); await p.waitForTimeout(150);
+  const ex = await p.getByTestId('export-extra').allInnerTexts();
+  check('Investor download menu offers both database layouts as CSV and Excel', ex.length === 2 && /Individual Investors/.test(ex[0]) && /User Account Balances/.test(ex[1]) && ex.every((t) => /CSV/.test(t) && /Excel/.test(t)));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+  await tbl.getByRole('button', { name: 'Columns' }).click(); await p.waitForTimeout(150);
+  await p.getByRole('dialog', { name: 'Choose columns' }).getByLabel('Email', { exact: true }).check(); await p.waitForTimeout(250);
+  check('Columns menu: ticking Email adds a synthetic email column', /\d{5}@example\.invalid/.test(await tbl.locator('tbody').innerText()));
+  await p.getByRole('dialog', { name: 'Choose columns' }).getByLabel('Email', { exact: true }).uncheck(); await p.keyboard.press('Escape'); await p.waitForTimeout(150); }
+
 // Technology: admin accounts traced to the governance tracker
 await p.keyboard.press('Escape'); await p.waitForTimeout(200); await nav(/Technology/); await p.waitForTimeout(400);
 { const box = p.getByTestId('admin-accounts');
