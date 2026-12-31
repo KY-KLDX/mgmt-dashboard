@@ -19,7 +19,7 @@ Other scripts:
 | `npm run typecheck` | Strict TypeScript check |
 | `npm run build` | Production build to `dist/` |
 | `npm run build:single` | Single self-contained HTML file in `dist-single/` (for sharing) |
-| `npm run verify:data` | 130 reconciliation checks on the synthetic dataset |
+| `npm run verify:data` | 136 reconciliation checks on the synthetic dataset |
 | `npm run smoke` | 93 browser checks (including phone-width checks): header search, download menu (CSV / Excel / PDF), list pages, risk popover, Subscription progress groups / sort / product filter, period control, Overview → Investor Operations hand-off, revenue vs target and by-product toggle, drop-off waterfall, activity and alert tabs, upcoming payments filter, Issuers investor panels, sidebar labels, Finance pipeline and payment recording, governance update (needs `npm run dev` running and a Chromium; set `CHROME_PATH`) |
 
 No backend, database, login, API key or external service is required. Fonts load from Google Fonts. If they are unavailable, the app falls back to system fonts.
