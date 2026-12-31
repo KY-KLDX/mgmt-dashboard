@@ -1,4 +1,6 @@
-import { AS_OF, daysFromAsOf } from '../../data/asOf';
+import { ADMIN_ACCOUNTS, ADMIN_ROLES, type AdminAccount, type AdminRole } from '../../data/adminAccounts';
+import { AS_OF, daysBetween, daysFromAsOf } from '../../data/asOf';
+import { GOVERNANCE } from '../../data/governance';
 import { OBLIGATIONS } from '../../data/obligations';
 import { AVAILABILITY, CYBER_RISKS, CYBER_RISK_TREND, INCIDENTS } from '../../data/tech';
 import { TRANCHES } from '../../data/tranches';
@@ -121,5 +123,41 @@ export function govKpis(items: GovItem[]) {
     policiesDue: items.filter((g) => isPolicy(g) && govOpen(g) && daysFromAsOf(g.policy!.nextReview) <= 60),
     applications: open.filter(isApplication),
     blocked: open.filter((g) => g.blocker && g.priority === 'High'),
+  };
+}
+
+// ---- Admin accounts (Technology) ------------------------------------------------------------
+
+export type AdminFlag = 'No tracker approval' | 'Self-approved' | 'Dormant 90d+' | 'Never used';
+export const ADMIN_DORMANT_DAYS = 90;
+/** The annual re-certification item that covers accounts created before it. */
+export const ADMIN_ACCESS_REVIEW = 'GOV-123';
+
+/** What is wrong with one admin account, most serious first. Disabled accounts carry no flags. */
+export function adminFlags(acc: AdminAccount): AdminFlag[] {
+  if (acc.status !== 'Active') return [];
+  const f: AdminFlag[] = [];
+  const g = acc.approvalRef ? GOVERNANCE.find((x) => x.id === acc.approvalRef) : undefined;
+  // Approved before the account was created, or (for older accounts) covered by the annual re-certification.
+  const done = g?.completedOn ?? null;
+  const approved = !!g && g.category === 'Access request' && g.stage === 'Approved' && !!done
+    && (done <= acc.createdOn || (g.id === ADMIN_ACCESS_REVIEW && acc.createdOn <= done));
+  if (!approved) f.push('No tracker approval');
+  if (acc.approvedBy && acc.approvedBy === acc.createdBy) f.push('Self-approved');
+  if (!acc.lastSignIn) f.push('Never used');
+  else if (daysBetween(acc.lastSignIn, AS_OF) > ADMIN_DORMANT_DAYS) f.push('Dormant 90d+');
+  return f;
+}
+
+/** Admin accounts summary: totals, created in a period, split by role, and the flagged accounts. */
+export function adminAccess(start: string, end: string) {
+  const active = ADMIN_ACCOUNTS.filter((x) => x.status === 'Active');
+  const rows = ADMIN_ACCOUNTS.map((acc) => ({ acc, flags: adminFlags(acc) }));
+  const byRole = ADMIN_ROLES.map((role: AdminRole) => ({ role, count: active.filter((x) => x.role === role).length }));
+  return {
+    total: ADMIN_ACCOUNTS.length, active: active.length, disabled: ADMIN_ACCOUNTS.length - active.length,
+    created: ADMIN_ACCOUNTS.filter((x) => x.createdOn >= start && x.createdOn <= end),
+    createdYtd: ADMIN_ACCOUNTS.filter((x) => x.createdOn >= `${AS_OF.slice(0, 4)}-01-01` && x.createdOn <= AS_OF),
+    byRole, rows, flagged: rows.filter((r) => r.flags.length > 0),
   };
 }

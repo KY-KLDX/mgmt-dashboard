@@ -7,7 +7,7 @@ import { PRODUCTS } from '../data/types';
 import { Panel } from '../components/ui/Showcase';
 import { daysFromAsOf } from '../data/asOf';
 import { date, pct, relative, rm } from '../lib/format';
-import { issuerShort } from '../lib/selectors/finance';
+import { issuerShort, trancheShortName } from '../lib/selectors/finance';
 import { LIFECYCLE, trancheLifecycle, type LifecycleItem, type LifecycleRow } from '../lib/selectors/operations';
 import { useApp } from '../state/AppState';
 
@@ -212,7 +212,7 @@ export function SubscriptionProgressSection({ focus }: { focus: string }) {
                     <tr id={`sp-${t.id}`} tabIndex={0} onClick={() => openDrawer({ kind: 'tranche', id: t.id })}
                       onKeyDown={(e) => { if (e.key === 'Enter') openDrawer({ kind: 'tranche', id: t.id }); }}
                       className={`cursor-pointer hover:bg-sunken/70 focus-visible:outline-none ${focused ? 'bg-accent-soft ring-2 ring-inset ring-accent/40' : ''}`}>
-                      <td className={TD}><span className="whitespace-nowrap"><span className="block font-semibold">{t.id}</span><span className="block text-[12px] text-ink-3">{t.name}</span></span></td>
+                      <td className={TD}><span className="whitespace-nowrap"><span className="block font-semibold">{t.id}</span><span className="block text-[12px] text-ink-3" title={t.name}>{trancheShortName(t)}</span></span></td>
                       <td className={TD}><ProductTag product={t.instrument} /></td>
                       <td className={`${TD} whitespace-nowrap text-ink-2`}>{issuerShort(t.issuerId)}</td>
                       <td className={`${TD} num whitespace-nowrap`} title={date(t.openDate)}>{open > 0 ? relative(open) : <span className="text-ink-3">{relative(open)}</span>}</td>

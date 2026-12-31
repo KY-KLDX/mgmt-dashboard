@@ -174,4 +174,40 @@ export const GOVERNANCE: GovItem[] = [
     priority: 'Medium', readiness: 65, latestUpdate: 'Covers CTOS and KYC incomplete cases and vendor backlog.', blocker: null,
     nextAction: 'Present at SMT meeting 5 Jan.', documentLink: null, dependencies: [], boardMeeting: null, completedOn: null, activity: [],
   },
+  // ---- Admin access requests: every back-office admin account traces to one of these (see adminAccounts.ts) ----
+  {
+    id: 'GOV-123', short: 'Admin access review', title: 'Annual admin access review and re-certification (2025)', category: 'Access request', body: 'Senior Management Team', actionType: 'Approval',
+    owner: 'Chief Technology Officer', supportingDept: 'Risk', targetDate: '2025-12-12', prepDeadline: '2025-12-05', stage: 'Approved', skips: ['Ready for Submission', 'Submitted'],
+    priority: 'Medium', readiness: 100, latestUpdate: 'Existing admin accounts re-certified; 3 leavers removed.', blocker: null,
+    nextAction: 'Next review due Dec 2026.', documentLink: 'demo://access/review-2025', dependencies: [], boardMeeting: null, completedOn: '2025-12-12',
+    activity: [act('2025-12-12T15:00:00+08:00', 'Head of Risk', 'Re-certification approved.')],
+  },
+  {
+    id: 'GOV-124', short: 'Ops admin access', title: 'Access request: Operations admin roles (Q1 2026 hires)', category: 'Access request', body: 'Department owner', actionType: 'Approval',
+    owner: 'Head of Operations', supportingDept: 'Technology', targetDate: '2026-02-10', prepDeadline: '2026-02-05', stage: 'Approved', skips: ['Ready for Submission', 'Submitted'],
+    priority: 'Low', readiness: 100, latestUpdate: 'Approved for 3 Operations admins.', blocker: null,
+    nextAction: 'None.', documentLink: 'demo://access/ops-q1', dependencies: [], boardMeeting: null, completedOn: '2026-02-09',
+    activity: [act('2026-02-09T10:00:00+08:00', 'Chief Technology Officer', 'Approved.')],
+  },
+  {
+    id: 'GOV-125', short: 'Finance admin access', title: 'Access request: Finance admin roles (payments desk)', category: 'Access request', body: 'Department owner', actionType: 'Approval',
+    owner: 'Head of Finance', supportingDept: 'Technology', targetDate: '2026-06-03', prepDeadline: '2026-05-28', stage: 'Approved', skips: ['Ready for Submission', 'Submitted'],
+    priority: 'Low', readiness: 100, latestUpdate: 'Approved for 2 Finance admins.', blocker: null,
+    nextAction: 'None.', documentLink: 'demo://access/fin-payments', dependencies: [], boardMeeting: null, completedOn: '2026-06-02',
+    activity: [act('2026-06-02T14:30:00+08:00', 'Chief Technology Officer', 'Approved.')],
+  },
+  {
+    id: 'GOV-126', short: 'Compliance admin access', title: 'Access request: Compliance and read-only roles (H2 2026)', category: 'Access request', body: 'Department owner', actionType: 'Approval',
+    owner: 'Head of Compliance', supportingDept: 'Technology', targetDate: '2026-09-15', prepDeadline: '2026-09-10', stage: 'Approved', skips: ['Ready for Submission', 'Submitted'],
+    priority: 'Low', readiness: 100, latestUpdate: 'Approved for 2 Compliance and 2 read-only accounts.', blocker: null,
+    nextAction: 'None.', documentLink: 'demo://access/comp-h2', dependencies: [], boardMeeting: null, completedOn: '2026-09-14',
+    activity: [act('2026-09-14T11:00:00+08:00', 'Chief Technology Officer', 'Approved.')],
+  },
+  {
+    id: 'GOV-127', short: 'Super admin request', title: 'Access request: additional Super admin (vendor support)', category: 'Access request', body: 'CEO', actionType: 'Approval',
+    owner: 'Chief Technology Officer', supportingDept: 'Risk', targetDate: '2027-01-15', prepDeadline: '2027-01-08', stage: 'Internal Review', skips: ['Ready for Submission', 'Submitted'],
+    priority: 'High', readiness: 60, latestUpdate: 'Account was created on 18 Dec before this request was approved.', blocker: null,
+    nextAction: 'CEO to approve or the account is disabled.', documentLink: null, dependencies: [], boardMeeting: null, completedOn: null,
+    activity: [act('2026-12-18T09:00:00+08:00', 'Chief Technology Officer', 'Request raised.')],
+  },
 ];

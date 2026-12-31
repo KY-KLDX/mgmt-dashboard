@@ -343,7 +343,8 @@ export type GovCategory =
   | 'Brand or trademark matter'
   | 'Contract or legal matter'
   | 'Issuer matter'
-  | 'Strategic initiative';
+  | 'Strategic initiative'
+  | 'Access request';
 
 export type Priority = 'High' | 'Medium' | 'Low';
 

@@ -1,5 +1,6 @@
 import { useWidth } from '../../hooks/useWidth';
-import { int } from '../../lib/format';
+import { useState } from 'react';
+import { int, pct } from '../../lib/format';
 import type { FunnelStage } from '../../lib/selectors/investors';
 
 /** What a person who stopped between stage k-1 and k did not do. */
@@ -33,9 +34,14 @@ export function DropoffWaterfall({ stages, onStop }: { stages: FunnelStage[]; on
   const y = (v: number) => T + (H - T - B) * (1 - v / max);
   const x = (i: number) => L + step * (i + 0.5);
   const ticks = [0, Math.round(max / 2), max];
+  const [hover, setHover] = useState<number | null>(null);
+  /** Hover text with percentages: a loss as a share of those who reached the step before it, and of everyone registered. */
+  const tip = (c: (typeof cols)[number]) => c.kind === 'total'
+    ? `${c.label}: ${int(c.n)} (${pct(start ? c.n / start : 0, 1)} of registered)`
+    : `${STOPPED[c.k] ?? 'Stopped'}: ${int(c.n)} · ${pct(c.hi ? c.n / c.hi : 0, 1)} of the ${int(c.hi)} who reached this step · ${pct(start ? c.n / start : 0, 1)} of registered`;
 
   return (
-    <div ref={ref} className="w-full">
+    <div ref={ref} className="relative w-full" onMouseLeave={() => setHover(null)}>
       <svg width={W} height={H} role="img" aria-label={`${end} of ${start} hold tokens now; ${start - end} stopped along the way.`} className="block">
         {ticks.map((v) => (
           <g key={v}>
@@ -47,15 +53,15 @@ export function DropoffWaterfall({ stages, onStop }: { stages: FunnelStage[]; on
           const fill = c.kind === 'total' ? 'rgb(var(--accent))' : 'rgb(var(--crit))';
           const lvl = c.kind === 'total' ? c.hi : c.lo;
           const clickable = c.n > 0 && c.k >= 0 && c.k < stages.length - 1;
-          const name = c.kind === 'total' ? `${c.label}: ${c.n}` : `${STOPPED[c.k] ?? 'Stopped'}: ${c.n}`;
+          const name = tip(c);
           return (
             <g key={c.label}>
               {i < cols.length - 1 && <line x1={x(i) + bw / 2} x2={x(i + 1) - bw / 2} y1={y(lvl)} y2={y(lvl)} stroke="rgb(var(--ink-3))" strokeDasharray="2 3" />}
               <g role={clickable ? 'button' : undefined} tabIndex={clickable ? 0 : undefined} aria-label={clickable ? `${name}. List investors.` : name}
                 className={clickable ? 'cursor-pointer outline-none [&:focus-visible>rect]:stroke-[rgb(var(--ink))] [&:focus-visible>rect]:stroke-2' : undefined}
+                onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
                 onClick={clickable ? () => onStop(c.k) : undefined}
                 onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onStop(c.k); } } : undefined}>
-                <title>{name}</title>
                 <rect x={x(i) - bw / 2} y={y(c.hi)} width={bw} height={Math.max(2, y(c.lo) - y(c.hi))} rx={3} fill={fill} opacity={c.kind === 'loss' ? 0.45 : 1} />
                 <rect x={x(i) - step / 2} y={T} width={step} height={H - T - B} fill="transparent" />
               </g>
@@ -67,6 +73,13 @@ export function DropoffWaterfall({ stages, onStop }: { stages: FunnelStage[]; on
           );
         })}
       </svg>
+      {hover !== null && (
+        <div role="tooltip" data-testid="funnel-tip" className="pointer-events-none absolute z-20 w-[230px] rounded-lg border border-line bg-surface px-3 py-2 text-[12.5px] leading-snug shadow-lift"
+          style={{ left: x(hover) + bw / 2 + 238 <= W ? x(hover) + bw / 2 + 8 : Math.max(0, x(hover) - bw / 2 - 238), top: Math.max(0, Math.min(H - 110, y(cols[hover].hi))) }}>
+          {tip(cols[hover]).split(' · ').map((t, j) => <span key={j} className={`block ${j === 0 ? 'font-semibold' : 'text-ink-2'}`}>{t}</span>)}
+          {cols[hover].k >= 0 && cols[hover].k < stages.length - 1 && cols[hover].n > 0 && <span className="mt-1 block text-[11px] text-ink-3">Click to list them</span>}
+        </div>
+      )}
     </div>
   );
 }

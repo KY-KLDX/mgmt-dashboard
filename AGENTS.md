@@ -15,8 +15,8 @@ A clickable **prototype** of the KLDX management dashboard (CEO / senior managem
 | `npm ci` | Install |
 | `npm run dev` | Dev server on http://localhost:5173 |
 | `npm run typecheck` | Strict TypeScript check (also covers `scripts/`) |
-| `npm run verify:data` | 130 data-reconciliation checks. **Must pass.** |
-| `npm run smoke` | 89 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
+| `npm run verify:data` | 136 data-reconciliation checks. **Must pass.** |
+| `npm run smoke` | 93 browser checks. Needs `npm run dev` running, and `CHROME_PATH` set to a local Chrome or Chromium binary (e.g. macOS: `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`). |
 | `npm run build:single` | Builds one self-contained file, `dist-single/kldx-management.html`, to open or share. |
 
 **Before every commit:** run `typecheck`, `verify:data` and `smoke`. Then check the changed page in light and dark mode at 1440px wide and at phone width (390px). The page must never scroll sideways; wide tables scroll inside their own card.
@@ -100,6 +100,11 @@ The investor base comes from two Tableau exports supplied by the product owner (
 - **Risk rating:** no Awaiting review list. Clicking a level or the ring opens a popover (up to 6 IDs, then "Show all in table"), reusing the `risk:<level>` / `risk:review` list keys.
 - **Subscription progress:** Groups menu (show/hide Current, Upcoming, Active; kept in `localStorage`, per viewer), search, product filter, sort (select or header click), product tags (`ProductTag`, fee palette).
 - **Investor Ops layout (decided 15 Dec, option D):** row 1 = Onboarding funnel (wide) · Risk rating; row 2 = Recent activity · Upcoming payments; row 3 = Account alerts, full width. The `?layout=` review options are removed.
+
+## Round 5 additions (31 Dec)
+- **Admin accounts** (Technology, next to Incidents): back-office admin accounts in `src/data/adminAccounts.ts` (synthetic; staff by name and role, never email or phone), selector `adminAccess` / `adminFlags` in `ops.ts`. Each account must trace to an approved **Access request** item in the governance tracker (`governance.ts`, GOV-123 to GOV-127; GOV-123 is the annual re-certification that covers older accounts). Flags: no tracker approval, self-approved (red); dormant 90d+, never used (amber). Flagged rows sort first; the GOV ref opens the item on Governance. The count of accounts created follows the period selector. There is no live feed from the admin console or the tracker yet.
+- **Tranche labels:** tables that show the issuer in its own column show the tranche name without the issuer prefix (`trancheShortName`: "Arus Marine Note 1" → "Note 1"); the full name is on hover and still matches search.
+- **Onboarding funnel hover** shows percentages: each loss as a share of those who reached the step before, and of everyone registered.
 
 ## Open items / likely next steps
 - **Confirm the money mapping** of the database export with Finance (what Token Amount, Inital Token Amount and Token Value mean). Every RM figure depends on it; see the export section above.

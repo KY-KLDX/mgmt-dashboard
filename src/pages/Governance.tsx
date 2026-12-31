@@ -15,7 +15,7 @@ import { useApp, useParam } from '../state/AppState';
 type Tab = 'mine' | 'ceo' | 'board' | 'policies' | 'all';
 const BODIES: GovBody[] = ['CEO', 'Senior Management Team', 'Board', 'Department owner', 'External authority'];
 const ACTIONS: GovActionType[] = ['For Information', 'Review', 'Endorsement', 'Approval', 'Decision', 'Acknowledgement', 'Submission', 'Update Required'];
-const CATEGORIES: GovCategory[] = ['Policy and procedure', 'Regulatory application', 'Regulatory submission', 'Board paper', 'Management paper', 'Risk acceptance', 'Technology or cybersecurity update', 'Audit and compliance action', 'Brand or trademark matter', 'Contract or legal matter', 'Issuer matter', 'Strategic initiative'];
+const CATEGORIES: GovCategory[] = ['Policy and procedure', 'Regulatory application', 'Regulatory submission', 'Board paper', 'Management paper', 'Risk acceptance', 'Technology or cybersecurity update', 'Audit and compliance action', 'Brand or trademark matter', 'Contract or legal matter', 'Issuer matter', 'Strategic initiative', 'Access request'];
 const STAGES = ['Drafting', 'Internal Review', 'Management Review', 'Ready for Submission', 'Submitted', 'Approved', 'Endorsed', 'Noted', 'Rejected', 'Closed'];
 const DUE_STATES: DueState[] = ['Overdue', 'Due soon', 'On track', 'Not started', 'Complete'];
 const DUE_TONE: Record<DueState, 'crit' | 'warn' | 'good' | 'mute'> = { Overdue: 'crit', 'Due soon': 'warn', 'On track': 'good', 'Not started': 'mute', Complete: 'good' };

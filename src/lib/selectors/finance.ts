@@ -9,6 +9,14 @@ import { inRange, type Range } from '../period';
 
 export const issuerName = (id: string) => ISSUERS.find((i) => i.id === id)?.name ?? id;
 export const issuerShort = (id: string) => issuerName(id).replace(/ Sdn Bhd$/, '');
+/** Tranche name without the issuer's words at the front ("Arus Marine Note 1" → "Note 1"), for tables that show the issuer in its own column. */
+export function trancheShortName(t: { name: string; issuerId: string }): string {
+  const words = t.name.split(' ');
+  const issuer = issuerShort(t.issuerId).split(' ');
+  let k = 0;
+  while (k < words.length - 1 && k < issuer.length && words[k] === issuer[k]) k++;
+  return k ? words.slice(k).join(' ') : t.name;
+}
 export const trancheById = (id: string) => TRANCHES.find((t) => t.id === id);
 
 export const isAllocatedStage = (s: TrancheStage) => s === 'Closed' || s === 'Issued / Settled' || s === 'Matured';

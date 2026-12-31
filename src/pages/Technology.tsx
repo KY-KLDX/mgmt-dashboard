@@ -2,18 +2,21 @@ import { useState } from 'react';
 import { SeverityBadge, StatusBadge, toneFor } from '../components/ui/Badge';
 import { DataTable } from '../components/ui/DataTable';
 import { KpiCard, deltaTarget } from '../components/ui/KpiCard';
-import { Card, Chips, Select, Tabs } from '../components/ui/Primitives';
+import { Card, Chips, InfoTip, Select, Tabs } from '../components/ui/Primitives';
+import { PeriodLabel } from '../components/ui/Showcase';
+import type { AdminAccount } from '../data/adminAccounts';
 import { daysBetween, AS_OF, daysFromAsOf } from '../data/asOf';
 import { AVAILABILITY, CYBER_RISKS, INCIDENTS, RESILIENCE } from '../data/tech';
 import type { CyberRisk, Incident } from '../data/types';
 import { date, dateTime, int, monthLong } from '../lib/format';
-import { incidentOpen, ratingFromScore, riskOverdue, riskRating, riskScore, techKpis, topRisks } from '../lib/selectors/ops';
+import { ADMIN_DORMANT_DAYS, adminAccess, type AdminFlag, incidentOpen, ratingFromScore, riskOverdue, riskRating, riskScore, techKpis, topRisks } from '../lib/selectors/ops';
 import { useApp, useParam } from '../state/AppState';
 
 const SEV_ORDER = ['Critical', 'High', 'Medium', 'Low'];
 
 export function TechnologyPage() {
-  const { openDrawer, params } = useApp();
+  const { openDrawer, params, period, navigate } = useApp();
+  const admin = adminAccess(period.start, period.end);
   const [sev, setSev] = useParam('severity');
   const [scope, setScope] = useParam('scope', 'open');
   const [cell, setCell] = useState<string | null>(null);
@@ -40,7 +43,8 @@ export function TechnologyPage() {
           onClick={() => document.getElementById('resilience')?.scrollIntoView({ behavior: 'smooth' })} />
       </div>
 
-      <Card title="Incidents" bodyClass="p-0"
+      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-12">
+      <Card title="Incidents" className="2xl:col-span-8" bodyClass="p-0"
         actions={<>
           <Select id="inc-sev" label="Severity" hideLabel value={sev} onChange={setSev} options={[{ value: '', label: 'All severities' }, ...SEV_ORDER.map((s) => ({ value: s, label: s }))]} />
           <Tabs label="Incident scope" value={scope as 'open' | 'all'} onChange={setScope} tabs={[{ key: 'open', label: 'Open', count: INCIDENTS.filter(incidentOpen).length }, { key: 'all', label: 'All (90 days)', count: INCIDENTS.length }]} />
@@ -64,6 +68,8 @@ export function TechnologyPage() {
             { key: 'dec', header: 'Decision required', render: (i) => (i.decisionRequired ? <span className="block min-w-[220px] font-medium text-warn">{i.decisionRequired}</span> : <span className="text-ink-3">—</span>) },
           ]} />
       </Card>
+      <AdminAccountsCard admin={admin} onGov={(id) => navigate({ page: 'governance', drawer: { kind: 'governance', id } })} />
+      </div>
 
       <div className="grid grid-cols-1 gap-6 2xl:grid-cols-12">
         <Card id="risks" className="scroll-mt-36 2xl:col-span-8" bodyClass="p-0"
@@ -166,5 +172,67 @@ function RiskMatrix({ selected, onSelect }: { selected: string | null; onSelect:
         {['Critical', 'High', 'Medium', 'Low'].map((r) => <SeverityBadge key={r} severity={r} />)}
       </div>
     </div>
+  );
+}
+
+const FLAG_TONE: Record<AdminFlag, string> = {
+  'No tracker approval': 'bg-crit-soft text-crit', 'Self-approved': 'bg-crit-soft text-crit',
+  'Dormant 90d+': 'bg-warn-soft text-warn', 'Never used': 'bg-warn-soft text-warn',
+};
+const ADMIN_TIP = `Back-office admin accounts. Each should trace to an approved Access request in the governance tracker (Governance page); the link is checked here. The count and "new" follow the period selector; roles and flags are the position on 31 Dec. Dormant = no sign-in for ${ADMIN_DORMANT_DAYS}+ days. Synthetic data: a live feed from the admin console and tracker is not connected yet.`;
+
+function AdminAccountsCard({ admin, onGov }: { admin: ReturnType<typeof adminAccess>; onGov: (id: string) => void }) {
+  const max = Math.max(1, ...admin.byRole.map((r) => r.count));
+  const rows = [...admin.rows].sort((a, b) => (b.flags.length ? 1 : 0) - (a.flags.length ? 1 : 0) || Number(a.acc.status !== 'Active') - Number(b.acc.status !== 'Active') || b.acc.createdOn.localeCompare(a.acc.createdOn));
+  return (
+    <Card className="2xl:col-span-4" bodyClass="p-0" title={<span className="inline-flex items-center gap-2">Admin accounts <PeriodLabel /> <InfoTip text={ADMIN_TIP} wide /></span>}>
+      <div data-testid="admin-accounts">
+        <div className="grid grid-cols-3 gap-3 border-b border-line px-5 py-4">
+          <div><div className="num font-display text-[26px] font-semibold leading-none">{admin.active}</div><div className="mt-1 text-[12px] text-ink-3">active ({admin.disabled} disabled)</div></div>
+          <div><div className="num font-display text-[26px] font-semibold leading-none" data-testid="admin-new">{admin.created.length}</div><div className="mt-1 text-[12px] text-ink-3">created in period · {admin.createdYtd.length} this year</div></div>
+          <div><div className={`num font-display text-[26px] font-semibold leading-none ${admin.flagged.length ? 'text-crit' : ''}`}>{admin.flagged.length}</div><div className="mt-1 text-[12px] text-ink-3">need review</div></div>
+        </div>
+        <ul className="space-y-1.5 border-b border-line px-5 py-3" aria-label="Active admin accounts by role">
+          {admin.byRole.map((r) => (
+            <li key={r.role} className="flex items-center gap-2 text-[12.5px]" data-testid="admin-role">
+              <span className="w-24 shrink-0 text-ink-2">{r.role}</span>
+              <span className="h-2 flex-1 rounded-full bg-sunken"><span className="block h-2 rounded-full bg-accent" style={{ width: `${(r.count / max) * 100}%` }} /></span>
+              <span className="num w-6 text-right font-semibold">{r.count}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="max-h-[420px] overflow-auto">
+          <table className="w-full text-[12.5px]">
+            <thead className="sticky top-0 bg-sunken text-left text-[11.5px] font-semibold text-ink-2">
+              <tr>
+                <th className="px-5 py-2" title="Staff account and admin role">Account</th>
+                <th className="px-2 py-2" title="Created on, by whom; approved by, with the governance tracker item">Created · approved</th>
+                <th className="px-5 py-2" title={`Last sign-in. Flags: no approved tracker item, approved by the creator, dormant ${ADMIN_DORMANT_DAYS}+ days, or never used`}>Last sign-in</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ acc, flags }) => <AdminRow key={acc.id} acc={acc} flags={flags} onGov={onGov} />)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function AdminRow({ acc, flags, onGov }: { acc: AdminAccount; flags: AdminFlag[]; onGov: (id: string) => void }) {
+  const off = acc.status !== 'Active';
+  return (
+    <tr className={`border-t border-line align-top ${off ? 'text-ink-3' : ''}`} data-testid="admin-row" data-flags={flags.join('|')}>
+      <td className="px-5 py-2"><span className="block font-medium">{acc.name}</span><span className="block text-[11.5px] text-ink-3">{acc.id} · {acc.role}{off ? ' · Disabled' : ''}</span></td>
+      <td className="px-2 py-2">
+        <span className="num block whitespace-nowrap">{date(acc.createdOn)}</span>
+        <span className="block text-[11.5px] text-ink-3">by {acc.createdBy} · {acc.approvedBy ? <>approved {acc.approvedBy}</> : 'not approved'}{acc.approvalRef && <> · <button type="button" className="font-medium text-accent underline-offset-2 hover:underline" onClick={() => onGov(acc.approvalRef!)}>{acc.approvalRef}</button></>}</span>
+      </td>
+      <td className="px-5 py-2">
+        <span className="num block whitespace-nowrap">{acc.lastSignIn ? date(acc.lastSignIn) : 'Never'}</span>
+        {flags.map((f) => <span key={f} className={`mt-1 mr-1 inline-block whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium ${FLAG_TONE[f]}`}>{f}</span>)}
+      </td>
+    </tr>
   );
 }

@@ -98,6 +98,7 @@ check('Clicking a tranche opens no drawer', (await p.locator('[role=dialog]').co
 check('…and lands on Investor Operations with the row highlighted', await p.locator(`#sp-${ovId}`).evaluate((el) => el.className.includes('bg-accent-soft')), ovId);
 const spText = await p.locator('#subscription-progress').innerText();
 check('Subscription progress: one table with Product and After close, no Gross requests or Daily pace', /Product/.test(spText) && /After close/.test(spText) && /Investment note/.test(spText) && !/Gross requests|Daily pace/i.test(spText) && !/Allocation & minting/i.test(await p.evaluate(() => document.body.innerText)));
+{ const c = await p.locator('#sp-TR-2605 td').first().innerText(); check('Subscription progress: tranche cell shows the note number, not the issuer again', /Note 1/.test(c) && !/Arus Marine/.test(c), c.replace(/\s+/g, ' ')); }
 check('Subscription progress: product column uses coloured tags', (await p.locator('#subscription-progress [data-testid=product-tag]').count()) > 5);
 await p.getByTestId('groups-button').click();
 for (const g of [/^Current/, /^Active/]) await p.getByRole('menuitemcheckbox', { name: g }).click();
@@ -169,6 +170,8 @@ check('Funnel: opens on All investors, headline counts who stopped', (await p.ge
 { const f = await p.locator('section', { has: p.locator('h2', { hasText: 'Onboarding funnel' }) }).innerHTML(); check('Funnel: Email verified step and an Invest step before Holding', /Email not verified/.test(f) && /Never invested/.test(f)); }
 check('Risk rating says Pending review, not Pending (AML)', /Pending review/.test(await p.locator('section', { has: p.locator('h2', { hasText: 'Risk rating' }) }).innerText()) && !(await p.evaluate(() => document.body.innerText.includes('Pending (AML)'))));
 check('Value bands moved off Investor Operations', (await p.locator('h2', { hasText: 'Value bands' }).count()) === 0);
+await p.locator('[role=button][aria-label*="List investors"]').nth(1).hover(); await p.waitForTimeout(150);
+{ const t = await p.getByTestId('funnel-tip').innerText(); check('Funnel: hovering a step shows percentages', /% of the [\d,]+ who reached this step/.test(t) && /% of registered/.test(t), t.replace(/\s+/g, ' ')); }
 await p.locator('[role=button][aria-label*="List investors"]').first().click(); await p.waitForTimeout(500);
 check('Funnel: clicking a red step lists who stopped there', /Stopped at/.test(await p.locator('#investor-table').innerText()));
 await p.getByRole('tab', { name: 'Trading', exact: true }).click(); await p.waitForTimeout(150);
@@ -247,6 +250,14 @@ await p.keyboard.press('Escape'); await p.waitForTimeout(200);
 check('Attention count drops after closing item', (await attention()) === before - 1, `${before} → ${await attention()}`);
 await p.getByRole('button', { name: /Notifications:/ }).click(); await p.waitForTimeout(200);
 check('Notifications panel groups items', await p.evaluate(() => /OVERDUE/i.test(document.body.innerText) && /THIS WEEK/i.test(document.body.innerText)));
+// Technology: admin accounts traced to the governance tracker
+await p.keyboard.press('Escape'); await p.waitForTimeout(200); await nav(/Technology/); await p.waitForTimeout(400);
+{ const box = p.getByTestId('admin-accounts');
+  const flags = await box.locator('[data-testid=admin-row]').evaluateAll((els) => els.map((e) => e.getAttribute('data-flags')));
+  const firstClean = flags.findIndex((f) => !f);
+  check('Admin accounts: role bars and flagged rows first', (await box.getByTestId('admin-role').count()) === 5 && firstClean === 7 && flags.slice(firstClean).every((f) => !f), flags.join(';'));
+  await box.getByRole('button', { name: 'GOV-127' }).click(); await p.waitForTimeout(400);
+  check('Admin accounts: a GOV reference opens the item on Governance', /additional Super admin/i.test(await p.evaluate(() => document.body.innerText)) && /Governance/.test(await p.locator('h1').first().innerText())); }
 check('No page errors', errors.length === 0, errors.join(' | '));
 await b.close();
 console.log(fails ? `\n${fails} failed` : '\nAll smoke checks passed');

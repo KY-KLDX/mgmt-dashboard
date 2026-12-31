@@ -10,7 +10,7 @@ import { Panel } from '../components/ui/Showcase';
 import { AS_OF, AS_OF_LABEL } from '../data/asOf';
 import { ISSUERS } from '../data/issuers';
 import { dateShort, pct, rm } from '../lib/format';
-import { issuerShort, type TrancheStats } from '../lib/selectors/finance';
+import { issuerShort, trancheShortName, type TrancheStats } from '../lib/selectors/finance';
 import { dueIn, feeInvoices, feesByTranche, invoiceState, type Entry, type InvoiceState, type StepState } from '../lib/selectors/fees';
 import { allocationTracker } from '../lib/selectors/operations';
 import { useApp } from '../state/AppState';
@@ -285,7 +285,7 @@ function Position({ stats, flows, inv, ed, stage, setStage }: {
               return (
                 <Fragment key={t.id}>
                   <tr className={`cursor-pointer ${isOpen ? 'bg-accent-soft/50' : 'hover:bg-sunken/60'}`} onClick={toggle}>
-                    <td className={`${TD} pl-6`}><span className="whitespace-nowrap"><span className="block font-semibold">{t.id}</span><span className="block text-[12px] text-ink-2">{t.name}</span></span></td>
+                    <td className={`${TD} pl-6`}><span className="whitespace-nowrap"><span className="block font-semibold">{t.id}</span><span className="block text-[12px] text-ink-2" title={t.name}>{trancheShortName(t)}</span></span></td>
                     <td className={TD}><button onClick={(e) => { e.stopPropagation(); setIssuer(issuer === t.issuerId ? '' : t.issuerId); }} title={issuer === t.issuerId ? 'Show all issuers' : `Show only ${issuerShort(t.issuerId)}`} className="block max-w-[110px] text-left text-[12.5px] leading-snug text-ink-2 hover:text-accent-ink hover:underline">{issuerShort(t.issuerId)}</button></td>
                     <td className={TD} onMouseMove={(e) => setTip({ s: r.s, x: e.clientX, y: e.clientY })} onMouseLeave={() => setTip(null)}><FundingCell s={r.s} /></td>
                     <td className={TD}><FeesCell r={r} /></td>

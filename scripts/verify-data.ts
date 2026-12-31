@@ -1,3 +1,4 @@
+import { ADMIN_ACCOUNTS } from '../src/data/adminAccounts';
 /*
  * Reconciliation checks for the synthetic dataset. Run with `npm run verify:data`.
  * Each check mirrors a data-consistency rule from the prototype brief.
@@ -18,11 +19,11 @@ import { CYBER_RISKS, INCIDENTS } from '../src/data/tech';
 import { DEFAULT_BANDS, DEFAULT_THRESHOLDS } from '../src/data/thresholds';
 import { TRANCHES } from '../src/data/tranches';
 import { buildAlerts } from '../src/lib/selectors/alerts';
-import { allTrancheStats, closedPnl, monthlyRevenue, periodFinance } from '../src/lib/selectors/finance';
+import { allTrancheStats, closedPnl, monthlyRevenue, periodFinance, trancheShortName } from '../src/lib/selectors/finance';
 import { activeInvestors, allInvestorMetrics, bands, funnel, isKycIncomplete, isAmlIncomplete, verifiedInvestors } from '../src/lib/selectors/investors';
 import { INVESTOR_CLASSES, PRODUCTS } from '../src/data/types';
 import { manualCheck } from '../src/lib/selectors/checks';
-import { govOpen, govOverdue, obligationOverdue } from '../src/lib/selectors/ops';
+import { adminAccess, adminFlags, govOpen, govOverdue, obligationOverdue } from '../src/lib/selectors/ops';
 import { buildPeriod } from '../src/lib/period';
 import { allocationTracker, holdersByClass, subscriptionProgress, trancheLifecycle } from '../src/lib/selectors/operations';
 import { feeEvents, feeInvoices, feesIn, invoiceState, stepState, workflow } from '../src/lib/selectors/fees';
@@ -309,5 +310,19 @@ check('Activity export: rows = activity in period and tab', acx.rows.length === 
 check('Exports carry ID and name, never emails or phone numbers', alx.header.includes('Name') && acx.header.includes('Name') && [alx, acx].every((t) => t.rows.every((r) => r.every((c) => typeof c !== 'string' || !/@|\+?\d{3}[- ]?\d{3,4}[- ]?\d{4}/.test(c)))));
 const xl = toXlsx(alx); const pdf = toPdf(acx);
 check('Excel and PDF writers produce valid headers', xl[0] === 0x50 && xl[1] === 0x4b && String.fromCharCode(...pdf.slice(0, 5)) === '%PDF-' && exportBytes(alx, 'csv').length > 0);
+
+// ---- Admin accounts (Technology) trace to the governance tracker ------------------------------
+{
+  const ad = adminAccess('2026-01-01', '2026-12-31');
+  check('Admin accounts: role counts add up to active accounts', ad.byRole.reduce((a, r) => a + r.count, 0) === ad.active && ad.active + ad.disabled === ad.total);
+  check('Admin accounts: every active account without an approved Access request in the tracker is flagged', ADMIN_ACCOUNTS.filter((x) => x.status === 'Active').every((x) => {
+    const g = GOVERNANCE.find((y) => y.id === x.approvalRef);
+    return (g && g.category === 'Access request' && g.stage === 'Approved') || adminFlags(x).includes('No tracker approval');
+  }));
+  check('Admin accounts: planted cases = 2 no approval, 1 self-approved, 3 dormant, 2 never used', ['No tracker approval', 'Self-approved', 'Dormant 90d+', 'Never used'].map((f) => ad.rows.filter((r) => r.flags.includes(f as never)).length).join() === '2,1,3,2');
+  check('Admin accounts: created in 2026 = accounts dated in 2026', ad.created.length === ADMIN_ACCOUNTS.filter((x) => x.createdOn.startsWith('2026')).length && ad.created.length === ad.createdYtd.length);
+  check('Admin accounts: no email, phone or other contact fields', ADMIN_ACCOUNTS.every((x) => Object.keys(x).every((k) => !/mail|phone|ic|address/i.test(k)) && !/@/.test(JSON.stringify(x))));
+  check('Tranche short name drops the issuer prefix', trancheShortName(TRANCHES.find((t) => t.id === 'TR-2605')!) === 'Note 1' && trancheShortName(TRANCHES.find((t) => t.id === 'TR-2604')!) === 'Green Sukuk 1' && TRANCHES.every((t) => trancheShortName(t).length > 0));
+}
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);
